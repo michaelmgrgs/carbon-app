@@ -45,11 +45,13 @@ const ready = (async () => {
 })().catch((err) => console.error('Transfers table failed:', err));
 
 // Which bundles can be shared. Received sessions can't be passed on again, so every
-// transfer traces back to one purchase.
+// transfer traces back to one purchase. Free (0 EGP) corporate packages stay with
+// the company's employees.
 const TRANSFERABLE_SQL = `
   gp.package_type = 'session'
   AND gp.name NOT ILIKE '%drop%in%'
   AND gp.name NOT ILIKE '%personal%training%'
+  AND COALESCE(gp.price, 0) > 0
   AND LOWER(COALESCE(us.payment_method, '')) <> 'transfer'`;
 
 class TransferError extends Error {
