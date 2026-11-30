@@ -317,6 +317,7 @@ async function getBestSellingPackagesData(branch) {
         gym_packages gp ON us.package_id = gp.package_id
     WHERE
         $1 IN ('all', us.branch_name)
+        AND LOWER(COALESCE(us.payment_method, '')) <> 'transfer'
     GROUP BY
         gp.name
     ORDER BY
@@ -359,6 +360,7 @@ async function getTotalIncome(branch, year, month) {
         ($1 = 'all' OR us.branch_name = $1) 
         AND EXTRACT(YEAR FROM us.start_date) = $2
         AND TO_CHAR(us.start_date, 'Mon') = $3
+        AND LOWER(COALESCE(us.payment_method, '')) <> 'transfer'
     GROUP BY
         TO_CHAR(us.start_date, 'Mon'), EXTRACT(YEAR FROM us.start_date), us.branch_name
     ORDER BY

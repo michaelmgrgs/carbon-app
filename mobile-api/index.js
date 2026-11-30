@@ -10,5 +10,6 @@ router.use('/news', require('./routes/news'));
 router.use('/notifications', require('./routes/notifications'));
 router.use('/profile', require('./routes/profile'));
 router.use('/payments', require('./routes/payments'));
+router.use('/transfers', require('./routes/transfers'));
 
 module.exports = router;

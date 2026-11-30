@@ -45,7 +45,8 @@ async function getFinanceDetailsByBranchAndMonth(branch, monthYear) {
             TO_CHAR(us.start_date, 'DD-MM-YYYY') as start_date,
             TO_CHAR(us.end_date, 'DD-MM-YYYY') as end_date,
             gp.name as package_name,
-            gp.price
+            -- sessions transferred between members are not a sale
+            CASE WHEN LOWER(COALESCE(us.payment_method, '')) = 'transfer' THEN 0 ELSE gp.price END AS price
         FROM
             user_subscriptions us
         JOIN
@@ -89,6 +90,7 @@ async function getPaymentMethodTotals(branch, monthYear) {
             WHERE ($1 = 'all' OR us.branch_name = $1)
             AND EXTRACT(YEAR FROM us.start_date) = $2
             AND EXTRACT(MONTH FROM us.start_date) = $3
+            AND LOWER(COALESCE(us.payment_method, '')) <> 'transfer'
             GROUP BY LOWER(payment_method);
         `;
         const result = await pool.query(query, [branch, yearInt, monthInt]);

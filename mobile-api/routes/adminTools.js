@@ -70,4 +70,42 @@ router.post('/payments', staffOnly, async (req, res) => {
   }
 });
 
+// GET/POST /admin-tools/transfers — session transfers between members (settings, list, undo).
+const transfers = require('../services/transfers');
+async function renderTransfers(res, extra = {}) {
+  res.render('mobileHub/transfers', {
+    settings: await transfers.getSettings(), list: await transfers.recentTransfers(), top: await transfers.topSendersThisMonth(),
+    saved: null, message: null, error: null, ...extra,
+  });
+}
+router.get('/transfers', staffOnly, async (req, res) => {
+  try {
+    await renderTransfers(res, { saved: req.query.saved });
+  } catch (err) {
+    console.error('Transfers page error:', err);
+    res.status(500).send(`Could not load transfers: ${String(err && err.message).replace(/[<>&]/g, '')}`);
+  }
+});
+router.post('/transfers/settings', staffOnly, async (req, res) => {
+  try {
+    await transfers.saveSettings({ enabled: req.body.enabled === 'on', monthlyLimit: req.body.monthlyLimit });
+    res.redirect('/admin-tools/transfers?saved=1');
+  } catch (err) {
+    console.error('Saving transfer settings failed:', err);
+    res.status(500).send('Could not save settings.');
+  }
+});
+router.post('/transfers/:id/undo', staffOnly, async (req, res) => {
+  try {
+    const r = await transfers.reverseTransfer(parseInt(req.params.id, 10));
+    await renderTransfers(res, {
+      message: `Transfer #${req.params.id} undone: ${r.returned} session(s) returned to the sender` + (r.used ? `, ${r.used} already used by the recipient.` : '.'),
+    });
+  } catch (err) {
+    const msg = err instanceof transfers.TransferError ? err.message : 'Could not undo this transfer.';
+    if (!(err instanceof transfers.TransferError)) console.error('Undo transfer failed:', err);
+    await renderTransfers(res, { error: msg }).catch(() => res.status(500).send(msg));
+  }
+});
+
 module.exports = router;
