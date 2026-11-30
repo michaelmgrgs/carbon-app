@@ -56,8 +56,22 @@
                             <input type="date" name="endDate" value="<%= package.end_date %>">
                         </label>
 
+                <label id="transferableRow" style="display:flex; align-items:flex-start; gap:10px; cursor:pointer;">
+                    <input type="checkbox" name="transferable" <%= package.transferable ? 'checked' : '' %> style="width:auto; margin-top:3px;">
+                    <span><strong>Shareable</strong> — members can transfer sessions from this package to other members in the app</span>
+                </label>
+
                         <button type="submit">Update Package</button>
                     </form>
+            <script>
+              // "Shareable" only applies to session packages
+              (function () {
+                var type = document.querySelector('select[name="packageType"]');
+                var row = document.getElementById('transferableRow');
+                function sync() { row.style.display = type.value === 'session' ? 'flex' : 'none'; }
+                type.addEventListener('change', sync); sync();
+              })();
+            </script>
                     <form action="/packages/delete/<%= package.package_id %>/<%= branchName %>?branch=<%= branchName %>" method="post">
                         <button type="submit" class="delete-button red-btn">Delete Package</button>
                     </form>

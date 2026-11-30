@@ -57,8 +57,22 @@
                     <input type="date" name="endDate">
                 </label>
 
+                <label id="transferableRow" style="display:flex; align-items:flex-start; gap:10px; cursor:pointer;">
+                    <input type="checkbox" name="transferable" checked style="width:auto; margin-top:3px;">
+                    <span><strong>Shareable</strong> — members can transfer sessions from this package to other members in the app</span>
+                </label>
+
                 <button type="submit">Create Package</button>
             </form>
+            <script>
+              // "Shareable" only applies to session packages
+              (function () {
+                var type = document.querySelector('select[name="packageType"]');
+                var row = document.getElementById('transferableRow');
+                function sync() { row.style.display = type.value === 'session' ? 'flex' : 'none'; }
+                type.addEventListener('change', sync); sync();
+              })();
+            </script>
 
             <% if (typeof successMessage !== 'undefined' || typeof errorMessage !== 'undefined') { %>
                 <div id="message-container" class="<%= successMessage ? 'success' : 'error' %>">

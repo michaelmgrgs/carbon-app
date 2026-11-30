@@ -22,7 +22,7 @@
                         <% packages.sort((a, b) => a.package_id - b.package_id).forEach(package => { %>
                             <li class="<%= package.branch_name %>">
                                 <div class="package-item">
-                                    <span><%= package.name %> - <%= package.price %></span>
+                                    <span><%= package.name %> - <%= package.price %><% if (package.transferable) { %> <small style="color:#3BB273; font-weight:700; margin-left:6px;">🔁 Shareable</small><% } %></span>
                                     <div>
                                         <a href="/packages/edit/<%= package.package_id %>/<%= branchName %>?branch=<%= branchName %>">Edit</a>
                                         <form action="/packages/delete/<%= package.package_id %>/<%= branchName %>?branch=<%= branchName %>" method="post" style="display:inline;">

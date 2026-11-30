@@ -11,7 +11,7 @@ try {
     const loggedInUser = req.session.user;
 
     // Fetch gym packages from the database
-    const queryPackages = 'SELECT package_id, name, package_type, branch_name, price FROM gym_packages';
+    const queryPackages = 'SELECT package_id, name, package_type, branch_name, price, transferable FROM gym_packages';
     const resultPackages = await pool.query(queryPackages);
 
     // Fetch branch names from the database
@@ -49,7 +49,7 @@ router.get('/edit/:packageId/:branchName', authenticate, checkRole(['superadmin'
 // Handle the form submission to update a gym package
 router.post('/edit/:packageId/:branchName', authenticate, checkRole(['superadmin']), async (req, res) => {
   const { packageId } = req.params;
-  const { name, packageType, price, startDate, endDate } = req.body;
+  const { name, packageType, price, startDate, endDate, transferable } = req.body;
 
   const branchName = req.params.branchName;
 
@@ -57,11 +57,11 @@ router.post('/edit/:packageId/:branchName', authenticate, checkRole(['superadmin
     // Update the gym package in the database
     const query = `
       UPDATE gym_packages
-      SET name = $1, package_type = $2, price = $3, start_date = $4, end_date = $5
+      SET name = $1, package_type = $2, price = $3, start_date = $4, end_date = $5, transferable = $7
       WHERE package_id = $6
     `;
 
-    await pool.query(query, [name, packageType, price, startDate, endDate, packageId]);
+    await pool.query(query, [name, packageType, price, startDate, endDate, packageId, packageType === 'session' && transferable === 'on']);
 
     // Redirect to the packages listing page
     res.redirect(`/packages/${branchName}?branch=${branchName}`);
