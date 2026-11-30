@@ -312,6 +312,21 @@ const fromRedirect = (q) => ({
   method: q['source_data.type'] || null,
 });
 
+// A webhook whose signature didn't match: record it on the payment, if we can find
+// it, without changing its status. Usually means PAYMOB_HMAC_SECRET is wrong.
+async function noteRejectedWebhook(obj) {
+  await ready;
+  const ref = String((obj.order && obj.order.merchant_order_id) || '');
+  const byRef = ref.startsWith('carbon-') ? parseInt(ref.slice(7), 10) : null;
+  const orderId = obj.order && obj.order.id != null ? String(obj.order.id) : null;
+  await pool.query(
+    `UPDATE payments SET error = $3
+     WHERE status = 'pending' AND (($1::int IS NOT NULL AND id = $1) OR ($2::text IS NOT NULL AND paymob_order_id = $2))`,
+    [Number.isFinite(byRef) ? byRef : null, orderId,
+      `Paymob confirmation received (transaction ${obj.id}, success=${obj.success}) but its signature didn't match — check PAYMOB_HMAC_SECRET.`]
+  );
+}
+
 async function getPaymentForUser(paymentId, userId) {
   await ready;
   const { rows } = await pool.query(
@@ -341,6 +356,6 @@ async function recentPayments(limit = 100) {
 
 module.exports = {
   ready, isConfigured, diagnostics, getSettings, saveSettings, paymentsEnabledFor, createPayment,
-  verifyWebhook, verifyRedirect, applyTransaction, fromWebhook, fromRedirect, getPaymentForUser, recentPayments,
+  verifyWebhook, verifyRedirect, applyTransaction, noteRejectedWebhook, fromWebhook, fromRedirect, getPaymentForUser, recentPayments,
   HMAC_FIELDS, hmacFor,
 };

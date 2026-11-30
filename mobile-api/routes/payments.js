@@ -32,9 +32,15 @@ router.post('/', authenticateMobile, async (req, res) => {
 // POST /api/mobile/payments/paymob/webhook?hmac=...  (Paymob "transaction processed" callback)
 router.post('/paymob/webhook', async (req, res) => {
   const obj = req.body && req.body.obj;
-  if (!obj || req.body.type !== 'TRANSACTION') return res.status(200).json({ ignored: true });
+  if (!obj || req.body.type !== 'TRANSACTION') {
+    console.log('Paymob webhook ignored, type:', req.body && req.body.type);
+    return res.status(200).json({ ignored: true });
+  }
   if (!paymob.verifyWebhook(obj, req.query.hmac)) {
     console.warn('Paymob webhook with bad HMAC rejected for transaction', obj.id);
+    // Note it on the payment (nothing is activated) so staff can see the HMAC
+    // secret is wrong on the Online Payments page without reading server logs.
+    await paymob.noteRejectedWebhook(obj).catch(() => {});
     return res.status(401).json({ error: 'bad signature' });
   }
   try {
