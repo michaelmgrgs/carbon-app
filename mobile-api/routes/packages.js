@@ -47,7 +47,10 @@ router.get('/mine/active', authenticateMobile, async (req, res) => {
   try {
     const query = `
       SELECT us.subscription_id, us.package_id, us.branch_name, us.start_date, us.end_date,
-             us.sessions_left, gp.name, gp.package_type, gp.session_count
+             us.sessions_left, gp.name, gp.package_type, gp.session_count,
+             -- can the member send sessions from this one? (same rule as services/transfers.js)
+             (gp.package_type = 'session' AND gp.transferable = true
+              AND LOWER(COALESCE(us.payment_method, '')) <> 'transfer' AND us.sessions_left > 0) AS shareable
       FROM user_subscriptions us
       JOIN gym_packages gp ON gp.package_id = us.package_id
       WHERE us.user_id = $1 AND us.end_date >= CURRENT_DATE
