@@ -11,7 +11,8 @@ const { sendPushToUser } = require('./pushNotifications');
  * we verify it and activate the package. The app only ever trusts our server.
  *
  * Settings (DigitalOcean env vars): PAYMOB_SECRET_KEY, PAYMOB_PUBLIC_KEY,
- * PAYMOB_HMAC_SECRET, PAYMOB_CARD_INTEGRATION_ID, PAYMOB_WALLET_INTEGRATION_ID.
+ * PAYMOB_HMAC_SECRET, PAYMOB_CARD_INTEGRATION_ID, PAYMOB_WALLET_INTEGRATION_ID,
+ * PAYMOB_APPLEPAY_INTEGRATION_ID.
  */
 const PAYMOB_BASE = 'https://accept.paymob.com';
 // Provider errors use 422, not 502: DigitalOcean replaces 502 replies with its own
@@ -105,12 +106,14 @@ function diagnostics() {
     hmacSet: Boolean(process.env.PAYMOB_HMAC_SECRET),
     cardIntegrationId: process.env.PAYMOB_CARD_INTEGRATION_ID || '(not set)',
     walletIntegrationId: process.env.PAYMOB_WALLET_INTEGRATION_ID || '(not set)',
+    applePayIntegrationId: process.env.PAYMOB_APPLEPAY_INTEGRATION_ID || '(not set)',
     sentIntegrationIds: integrationIds(),
   };
 }
 
 function integrationIds() {
-  return [process.env.PAYMOB_CARD_INTEGRATION_ID, process.env.PAYMOB_WALLET_INTEGRATION_ID]
+  return [process.env.PAYMOB_CARD_INTEGRATION_ID, process.env.PAYMOB_WALLET_INTEGRATION_ID,
+    process.env.PAYMOB_APPLEPAY_INTEGRATION_ID]
     .filter(Boolean).map((v) => parseInt(v, 10)).filter(Number.isFinite);
 }
 

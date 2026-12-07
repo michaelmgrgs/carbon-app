@@ -47,7 +47,7 @@
     <h2>Server connection to Paymob</h2>
     <div class="card" style="font-size:14px;line-height:1.9">
       <div>Secret key: <strong><%= diag.secretKey %></strong> · Public key: <strong><%= diag.publicKey %></strong> · HMAC: <strong><%= diag.hmacSet ? 'set' : 'missing' %></strong></div>
-      <div>Card integration ID: <strong><%= diag.cardIntegrationId %></strong> · Wallet integration ID: <strong><%= diag.walletIntegrationId %></strong></div>
+      <div>Card integration ID: <strong><%= diag.cardIntegrationId %></strong> · Wallet integration ID: <strong><%= diag.walletIntegrationId %></strong> · Apple Pay integration ID: <strong><%= diag.applePayIntegrationId %></strong></div>
       <div class="muted">Sent to Paymob: <%= JSON.stringify(diag.sentIntegrationIds) %>. The keys and the integration IDs must all be from the same mode (test or live) in the Paymob dashboard.</div>
       <% if (diag.secretKey !== diag.publicKey && diag.secretKey !== 'missing' && diag.publicKey !== 'missing') { %>
         <div style="color:#E8483D;margin-top:6px">⚠ The secret key and public key are from different modes.</div>
