@@ -32,8 +32,9 @@
     <%- include('backLink') %>
     <h1>Inactivity Reminders</h1>
     <p class="subtitle">
-      Every day at 9am, members with an active package who haven't checked in for <%= INACTIVE_AFTER_DAYS %>+ days
-      get a push reminder. Each member gets at most one reminder every <%= REMIND_COOLDOWN_DAYS %> days.
+      Every day, members who haven't checked in for <%= INACTIVE_AFTER_DAYS %>+ days get a fun push reminder:
+      members with sessions left, and members whose package ran out or expired (only if they have the app).
+      The message rotates, never the same twice in a row. Each member gets at most one reminder every <%= REMIND_COOLDOWN_DAYS %> days.
     </p>
 
     <% const fmt = (d) => d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null; %>
@@ -41,7 +42,7 @@
       <div class="table-wrap">
         <table>
           <thead><tr>
-            <th>Member</th><th>Phone</th><th>Last check-in</th><% if (showSent) { %><th>Reminded</th><% } %><th>Push delivered</th>
+            <th>Member</th><th>Phone</th><th>Last check-in</th><th>Package</th><th>Message</th><% if (showSent) { %><th>Reminded</th><% } %><th>Push delivered</th>
           </tr></thead>
           <tbody>
             <% list.forEach(function (m) { %>
@@ -49,6 +50,8 @@
                 <td><%= m.first_name %> <%= m.last_name || '' %> <span class="muted">#<%= m.id %></span></td>
                 <td><% if (m.phone_number) { %><a class="phone" href="tel:<%= m.phone_number %>"><%= m.phone_number %></a><% } else { %><span class="muted">—</span><% } %></td>
                 <td><%= fmt(m.last_attendance) || 'Never' %></td>
+                <td><%= m.active ? 'Active' : 'Expired / used up' %></td>
+                <td><%= m.message_title || '—' %></td>
                 <% if (showSent) { %><td><%= fmt(m.last_sent_at) %></td><% } %>
                 <td><% if (m.has_app) { %><span class="pill yes">Sent to app</span><% } else { %><span class="pill no">No app — call instead</span><% } %></td>
               </tr>
