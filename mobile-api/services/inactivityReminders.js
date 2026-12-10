@@ -12,11 +12,18 @@ const MESSAGES = {
   remember:{ title: 'Remember us? 👀', body: "{name}, that gym you signed up for? Yep, we're still here." },
   excuses: { title: 'Your excuses miss you too. 😂', body: "{name}, enough quality time with the couch. Let's get a workout in." },
   sunday:  { title: 'Let me guess… "I\'ll start Sunday" 😏', body: "{name}, it's been weeks of Sundays. See you at Carbon today?" },
+  // Signed up in the app but never bought a package.
+  step1:   { title: 'You installed the app. Respect. 📲', body: "{name}, step 1 done. Step 2: actually come train. We'll go easy on you… maybe." },
+  cardio:  { title: "Downloading the app doesn't count as cardio 😅", body: '{name}, nice try! Pick a package and come to your first class.' },
+  hardest: { title: 'The hardest part is done ✅', body: '{name}, you installed the app. Now the easy part: show up for your first class at Carbon.' },
+  ready:   { title: 'Your first class is waiting 🏁', body: '{name}, the app is ready, the coaches are ready… are you?' },
 };
 // Members with sessions left get all five. Members whose package ran out or
 // expired don't get "couch" (it says "a week") or "paid" (they have no sessions).
 const ACTIVE_SET = ['couch', 'paid', 'remember', 'excuses', 'sunday'];
 const LAPSED_SET = ['remember', 'excuses', 'sunday'];
+const NEWCOMER_SET = ['step1', 'cardio', 'hardest', 'ready'];
+const NEWCOMER_AFTER_DAYS = 2; // give new sign-ups a couple of days before the first nudge
 
 const ready = pool.query('ALTER TABLE inactivity_reminders ADD COLUMN IF NOT EXISTS last_message TEXT')
   .catch((err) => console.error('inactivity_reminders migration failed:', err));
@@ -32,7 +39,9 @@ function pickMessage(set, lastKey) {
  * and no reminder in the last REMIND_COOLDOWN_DAYS days:
  *  - active: a package that hasn't expired and still has sessions left;
  *  - lapsed: bought a package before but has none active now. Only those with
- *    the app installed (no point listing years of old members for staff to call).
+ *    the app installed (no point listing years of old members for staff to call);
+ *  - newcomers: signed up NEWCOMER_AFTER_DAYS+ days ago, never bought a package,
+ *    app installed.
  * Safe to call repeatedly: the cooldown prevents duplicates.
  */
 async function runInactivityCheck() {
@@ -42,11 +51,14 @@ async function runInactivityCheck() {
            (SELECT MAX(a.timestamp) FROM attendance a WHERE a.user_id = u.id) AS last_attendance,
            EXISTS (SELECT 1 FROM push_tokens pt WHERE pt.user_id = u.id) AS has_app,
            EXISTS (SELECT 1 FROM user_subscriptions us WHERE us.user_id = u.id
-                   AND us.end_date >= CURRENT_DATE AND us.sessions_left > 0) AS active
+                   AND us.end_date >= CURRENT_DATE AND us.sessions_left > 0) AS active,
+           EXISTS (SELECT 1 FROM user_subscriptions us WHERE us.user_id = u.id) AS ever_bought
     FROM users u
     LEFT JOIN inactivity_reminders ir ON ir.user_id = u.id
     WHERE u.role = 'user'
-      AND EXISTS (SELECT 1 FROM user_subscriptions us WHERE us.user_id = u.id)
+      AND (EXISTS (SELECT 1 FROM user_subscriptions us WHERE us.user_id = u.id)
+           OR u.registration_date IS NULL
+           OR u.registration_date <= CURRENT_DATE - ${NEWCOMER_AFTER_DAYS})
       AND (ir.last_sent_at IS NULL OR ir.last_sent_at < NOW() - INTERVAL '${REMIND_COOLDOWN_DAYS} days')
       AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.user_id = u.id
                       AND a.timestamp >= NOW() - INTERVAL '${INACTIVE_AFTER_DAYS} days')
@@ -57,7 +69,8 @@ async function runInactivityCheck() {
 
   for (const member of rows) {
     if (!member.active && !member.has_app) continue;
-    const msg = pickMessage(member.active ? ACTIVE_SET : LAPSED_SET, member.last_message);
+    const set = member.active ? ACTIVE_SET : member.ever_bought ? LAPSED_SET : NEWCOMER_SET;
+    const msg = pickMessage(set, member.last_message);
     const name = member.first_name || 'Champ';
     try {
       await sendPushToUser(member.id, {
@@ -88,7 +101,8 @@ async function getRecentReminders() {
            (SELECT MAX(a.timestamp) FROM attendance a WHERE a.user_id = u.id) AS last_attendance,
            EXISTS (SELECT 1 FROM push_tokens pt WHERE pt.user_id = u.id) AS has_app,
            EXISTS (SELECT 1 FROM user_subscriptions us WHERE us.user_id = u.id
-                   AND us.end_date >= CURRENT_DATE AND us.sessions_left > 0) AS active
+                   AND us.end_date >= CURRENT_DATE AND us.sessions_left > 0) AS active,
+           EXISTS (SELECT 1 FROM user_subscriptions us WHERE us.user_id = u.id) AS ever_bought
     FROM inactivity_reminders ir
     JOIN users u ON u.id = ir.user_id
     WHERE ir.last_sent_at > NOW() - INTERVAL '${REMIND_COOLDOWN_DAYS} days'

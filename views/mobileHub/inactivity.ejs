@@ -33,7 +33,8 @@
     <h1>Inactivity Reminders</h1>
     <p class="subtitle">
       Every day, members who haven't checked in for <%= INACTIVE_AFTER_DAYS %>+ days get a fun push reminder:
-      members with sessions left, and members whose package ran out or expired (only if they have the app).
+      members with sessions left, members whose package ran out or expired, and members who signed up in the app
+      but never bought a package (these last two only if they have the app).
       The message rotates, never the same twice in a row. Each member gets at most one reminder every <%= REMIND_COOLDOWN_DAYS %> days.
     </p>
 
@@ -50,7 +51,7 @@
                 <td><%= m.first_name %> <%= m.last_name || '' %> <span class="muted">#<%= m.id %></span></td>
                 <td><% if (m.phone_number) { %><a class="phone" href="tel:<%= m.phone_number %>"><%= m.phone_number %></a><% } else { %><span class="muted">—</span><% } %></td>
                 <td><%= fmt(m.last_attendance) || 'Never' %></td>
-                <td><%= m.active ? 'Active' : 'Expired / used up' %></td>
+                <td><%= m.active ? 'Active' : (m.ever_bought ? 'Expired / used up' : 'Never bought') %></td>
                 <td><%= m.message_title || '—' %></td>
                 <% if (showSent) { %><td><%= fmt(m.last_sent_at) %></td><% } %>
                 <td><% if (m.has_app) { %><span class="pill yes">Sent to app</span><% } else { %><span class="pill no">No app — call instead</span><% } %></td>
