@@ -108,4 +108,24 @@ router.post('/transfers/:id/undo', staffOnly, async (req, res) => {
   }
 });
 
+// GET/POST /admin-tools/closed-accounts — accounts closed from the app, and reopening them.
+const closedAccounts = require('../services/closedAccounts');
+router.get('/closed-accounts', staffOnly, async (req, res) => {
+  try {
+    res.render('mobileHub/closedAccounts', { list: await closedAccounts.listClosed(), reopened: req.query.reopened });
+  } catch (err) {
+    console.error('Closed accounts page error:', err);
+    res.status(500).send('Something went wrong loading closed accounts.');
+  }
+});
+router.post('/closed-accounts/:userId/reopen', staffOnly, async (req, res) => {
+  try {
+    await closedAccounts.reopenAccount(parseInt(req.params.userId, 10));
+    res.redirect('/admin-tools/closed-accounts?reopened=1');
+  } catch (err) {
+    console.error('Reopen account error:', err);
+    res.status(500).send('Something went wrong reopening the account.');
+  }
+});
+
 module.exports = router;

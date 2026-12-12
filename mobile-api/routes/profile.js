@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const pool = require('../../db');
+const closedAccounts = require('../services/closedAccounts');
 const { authenticateMobile } = require('../middleware/mobileAuth');
 
 // GET /api/mobile/profile
@@ -54,8 +55,8 @@ router.post('/change-password', authenticateMobile, async (req, res) => {
 
 // DELETE /api/mobile/profile
 // Body: { password }
-// Member deletes their own account from inside the app (required by the App Store).
-// Same hard delete the admin panel does; mobile tables cascade on users(id).
+// "Delete account" in the app (required by the App Store). Closes the account:
+// nothing is deleted from the database (see services/closedAccounts.js).
 router.delete('/', authenticateMobile, async (req, res) => {
   const { password } = req.body || {};
   if (!password) return res.status(400).json({ error: 'Password is required' });
@@ -70,11 +71,11 @@ router.delete('/', authenticateMobile, async (req, res) => {
     const valid = await bcrypt.compare(password, result.rows[0].password);
     if (!valid) return res.status(400).json({ error: 'Password is incorrect' });
 
-    await pool.query('DELETE FROM users WHERE id = $1', [req.mobileUser.id]);
+    await closedAccounts.closeAccount(req.mobileUser.id);
     res.json({ success: true });
   } catch (err) {
-    console.error('Mobile delete account error:', err);
-    res.status(500).json({ error: 'Could not delete your account. Please contact the gym front desk.' });
+    console.error('Mobile close account error:', err);
+    res.status(500).json({ error: 'Could not close your account. Please contact the gym front desk.' });
   }
 });
 

@@ -4,6 +4,7 @@ const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const pool = require('../../db');
+const closedAccounts = require('../services/closedAccounts');
 const { signAccessToken, ACCESS_SECRET } = require('../middleware/mobileAuth');
 const { sendPasswordResetCode, sendEmailVerificationCode } = require('../services/mailer');
 
@@ -55,6 +56,9 @@ router.post('/login', async (req, res) => {
     if (!['user', 'coach'].includes(user.role)) {
       return res.status(403).json({ error: 'This account cannot log into the member app' });
     }
+    if (await closedAccounts.isClosed(user.id)) {
+      return res.status(403).json({ error: closedAccounts.CLOSED_MESSAGE, code: 'ACCOUNT_CLOSED' });
+    }
 
     const accessToken = signAccessToken(user);
     const refreshToken = await issueRefreshToken(user.id);
@@ -82,6 +86,9 @@ router.post('/refresh', async (req, res) => {
 
     const userResult = await pool.query('SELECT * FROM users WHERE id = $1', [result.rows[0].user_id]);
     if (userResult.rows.length === 0) return res.status(401).json({ error: 'User not found' });
+    if (await closedAccounts.isClosed(userResult.rows[0].id)) {
+      return res.status(401).json({ error: closedAccounts.CLOSED_MESSAGE, code: 'ACCOUNT_CLOSED' });
+    }
 
     const accessToken = signAccessToken(userResult.rows[0]);
     res.json({ accessToken });
@@ -135,6 +142,9 @@ router.post('/register/start', async (req, res) => {
   try {
     await verificationReady;
     const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+    if (existing.rows.length > 0 && await closedAccounts.isClosed(existing.rows[0].id)) {
+      return res.status(409).json({ error: closedAccounts.CLOSED_MESSAGE, code: 'ACCOUNT_CLOSED' });
+    }
     if (existing.rows.length > 0) {
       return res.status(409).json({ error: 'An account with this email already exists. Log in, or use "Forgot password" if you need a new one.', code: 'EMAIL_TAKEN' });
     }
@@ -263,7 +273,7 @@ router.post('/forgot-password', async (req, res) => {
       [email.toLowerCase()]
     );
 
-    if (userResult.rows.length > 0) {
+    if (userResult.rows.length > 0 && !(await closedAccounts.isClosed(userResult.rows[0].id))) {
       const user = userResult.rows[0];
       const code = String(Math.floor(100000 + Math.random() * 900000)); // 6 digits
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes

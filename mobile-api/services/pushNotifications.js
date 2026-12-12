@@ -5,6 +5,7 @@
  * Docs: https://docs.expo.dev/push-notifications/sending-notifications/
  */
 const pool = require('../../db');
+const { ready: closedReady } = require('./closedAccounts');
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
@@ -27,7 +28,11 @@ async function sendExpoMessages(messages) {
 }
 
 async function sendPushToUser(userId, { title, body, data = {} }) {
-  const tokens = await pool.query('SELECT expo_push_token FROM push_tokens WHERE user_id = $1', [userId]);
+  await closedReady;
+  const tokens = await pool.query(
+    'SELECT expo_push_token FROM push_tokens WHERE user_id = $1 AND user_id NOT IN (SELECT user_id FROM closed_accounts)',
+    [userId]
+  );
   const messages = tokens.rows
     .filter((r) => r.expo_push_token && r.expo_push_token.startsWith('ExponentPushToken'))
     .map((r) => ({ to: r.expo_push_token, sound: 'default', title, body, data }));
@@ -35,12 +40,17 @@ async function sendPushToUser(userId, { title, body, data = {} }) {
 }
 
 async function sendPushToAll({ title, body, data = {}, branchName = null }) {
+  await closedReady;
   let query = 'SELECT DISTINCT pt.expo_push_token FROM push_tokens pt';
   const params = [];
   if (branchName) {
-    query += ` JOIN user_subscriptions us ON us.user_id = pt.user_id WHERE us.branch_name = $1`;
+    query += ` JOIN user_subscriptions us ON us.user_id = pt.user_id WHERE us.branch_name = $1 AND`;
     params.push(branchName);
+  } else {
+    query += ' WHERE';
   }
+  // Closed accounts get no notifications.
+  query += ' pt.user_id NOT IN (SELECT user_id FROM closed_accounts)';
   const tokens = await pool.query(query, params);
   const messages = tokens.rows
     .filter((r) => r.expo_push_token && r.expo_push_token.startsWith('ExponentPushToken'))

@@ -56,6 +56,7 @@ async function runInactivityCheck() {
     FROM users u
     LEFT JOIN inactivity_reminders ir ON ir.user_id = u.id
     WHERE u.role = 'user'
+      AND u.id NOT IN (SELECT user_id FROM closed_accounts)
       AND (EXISTS (SELECT 1 FROM user_subscriptions us WHERE us.user_id = u.id)
            OR u.registration_date IS NULL
            OR u.registration_date <= CURRENT_DATE - ${NEWCOMER_AFTER_DAYS})
