@@ -58,6 +58,22 @@
     .current-image img { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; }
     button.secondary { background: transparent; border: 1px solid #E8483D; color: #E8483D; margin-top: 14px; }
     button.secondary:hover { background: #E8483D22; }
+    .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 8px; }
+    .photo-tile { background: #1C1D1C; border: 1px solid #2E302F; border-radius: 10px; overflow: hidden; position: relative; }
+    .photo-tile img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; }
+    .photo-tile .num { position: absolute; top: 6px; left: 6px; background: #000a; color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
+    .photo-tile .tools { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; gap: 6px; }
+    .photo-tile .tools button { margin: 0; width: auto; padding: 4px 10px; font-size: 13px; background: #2E302F; border-radius: 6px; }
+    .photo-tile .tools label { margin: 0; color: #E8483D; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+    .photo-tile.removed img { opacity: .25; }
+    #previews { margin-top: 10px; }
+    .hint-line { color: #8A8D90; font-size: 13px; margin-top: 8px; line-height: 1.5; }
+    .recent-row { display: flex; gap: 8px; align-items: stretch; margin-top: 10px; }
+    .recent-row a.recent-item { flex: 1; margin-top: 0; }
+    .recent-row form { display: flex; }
+    .recent-row button.del { margin: 0; width: auto; padding: 0 16px; border-radius: 10px; background: transparent; border: 1px solid #E8483D55; color: #E8483D; font-size: 13px; font-weight: 600; }
+    .recent-row button.del:hover { background: #E8483D22; }
+    .count { color: #fff; background: #2E302F; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; margin-left: 8px; }
   </style>
 </head>
 <body>
@@ -90,27 +106,38 @@
       <label for="body">Message</label>
       <textarea id="body" name="body" required placeholder="Write the update here..."><%= item ? item.body : '' %></textarea>
 
-      <label>Photo</label>
-      <% if (item && item.image_url) { %>
-        <div class="current-image">
-          <img src="<%= item.image_url %>" alt="">
-          <div class="row" style="margin-top:0">
-            <input type="checkbox" id="removeImage" name="removeImage">
-            <label for="removeImage">Remove this photo</label>
-          </div>
+      <label>Photos</label>
+      <% if (item && item.images.length) { %>
+        <div class="hint-line">Current photos, in the order members swipe through them. Use ‹ › to reorder.</div>
+        <div class="photo-grid" id="currentPhotos">
+          <% item.images.forEach(function (url, i) { %>
+            <div class="photo-tile">
+              <span class="num"><%= i + 1 %></span>
+              <img src="<%= url %>" alt="">
+              <input type="hidden" name="keepImage" value="<%= url %>">
+              <div class="tools">
+                <span>
+                  <button type="button" onclick="movePhoto(this, -1)" title="Move left">‹</button>
+                  <button type="button" onclick="movePhoto(this, 1)" title="Move right">›</button>
+                </span>
+                <label><input type="checkbox" name="removeImageUrl" value="<%= url %>" onchange="this.closest('.photo-tile').classList.toggle('removed', this.checked)"> Remove</label>
+              </div>
+            </div>
+          <% }); %>
         </div>
-        <div class="hint" style="color:#8A8D90;font-size:13px;margin-top:10px;">Or choose a new photo to replace it:</div>
+        <div class="hint-line" style="margin-top:14px;">Add more photos:</div>
       <% } %>
-      <div class="upload-box" onclick="document.getElementById('imageFile').click()">
-        <input type="file" id="imageFile" name="imageFile" accept="image/*" onchange="showFileName(this)">
-        <div>📷 Tap to choose a photo from your computer</div>
-        <div class="hint">JPG or PNG, up to 8MB</div>
-        <div id="fileName"></div>
+      <div class="upload-box">
+        <input type="file" id="imageFiles" name="imageFiles" accept="image/*" multiple onchange="showPreviews(this)">
+        <div>📷 Choose photos from your computer (you can pick several)</div>
+        <div class="hint">Up to <%= MAX_PHOTOS %> photos per post, JPG or PNG, 8MB each. Members swipe through them like an Instagram carousel.</div>
       </div>
+      <div class="photo-grid" id="previews"></div>
+      <div class="hint-line">Tip: square (1:1) or portrait (4:5) photos look best, same as Instagram. All photos in a post show at the shape of the first one.</div>
 
       <div class="or-divider">— or —</div>
-      <label for="imageUrl">Paste an image URL instead (optional)</label>
-      <input type="url" id="imageUrl" name="imageUrl" placeholder="https://...">
+      <label for="imageUrl">Paste image links instead (optional, one per line)</label>
+      <textarea id="imageUrl" name="imageUrl" style="min-height:60px" placeholder="https://..."></textarea>
 
       <label for="branchName">Branch</label>
       <select id="branchName" name="branchName">
@@ -143,14 +170,20 @@
       <div class="recent">
         <h2>All Updates</h2>
         <% recentNews.forEach(function(n) { %>
-          <a class="recent-item" href="/news-admin/<%= n.id %>/edit">
-            <% if (n.image_url) { %><img src="<%= n.image_url %>" alt=""><% } %>
-            <div class="grow">
-              <div><%= n.title %><% if (n.is_pinned) { %><span class="pin">PINNED</span><% } %></div>
-              <div class="meta"><%= n.branch_name || 'All branches' %> · <%= new Date(n.created_at).toLocaleDateString() %></div>
-            </div>
-            <span class="edit">Edit ›</span>
-          </a>
+          <div class="recent-row">
+            <a class="recent-item" href="/news-admin/<%= n.id %>/edit">
+              <% if (n.images.length) { %><img src="<%= n.images[0] %>" alt=""><% } %>
+              <div class="grow">
+                <div><%= n.title %><% if (n.is_pinned) { %><span class="pin">PINNED</span><% } %><% if (n.images.length > 1) { %><span class="count">📷 <%= n.images.length %></span><% } %></div>
+                <div class="meta"><%= n.branch_name || 'All branches' %> · <%= new Date(n.created_at).toLocaleDateString() %></div>
+              </div>
+              <span class="edit">Edit ›</span>
+            </a>
+            <form method="POST" action="/news-admin/<%= n.id %>/delete"
+                  onsubmit="return confirm('Delete this update? Members will no longer see it in the app.');">
+              <button type="submit" class="del">🗑 Delete</button>
+            </form>
+          </div>
         <% }); %>
         <% if (recentNews.length === 0) { %>
           <p style="color:#8A8D90;">No updates posted yet.</p>
@@ -160,12 +193,31 @@
   </div>
 
   <script>
-    function showFileName(input) {
-      const el = document.getElementById('fileName');
-      if (input.files && input.files[0]) {
-        el.textContent = '✓ ' + input.files[0].name;
-        el.style.display = 'block';
-      }
+    function showPreviews(input) {
+      const box = document.getElementById('previews');
+      box.innerHTML = '';
+      const max = <%= MAX_PHOTOS %>;
+      const files = Array.from(input.files || []);
+      if (files.length > max) alert('A post can have up to ' + max + ' photos. Only pick ' + max + ' or fewer.');
+      files.forEach(function (f, i) {
+        const tile = document.createElement('div');
+        tile.className = 'photo-tile';
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(f);
+        const num = document.createElement('span');
+        num.className = 'num';
+        num.textContent = 'New ' + (i + 1);
+        tile.appendChild(num);
+        tile.appendChild(img);
+        box.appendChild(tile);
+      });
+    }
+    function movePhoto(btn, dir) {
+      const tile = btn.closest('.photo-tile');
+      const grid = tile.parentNode;
+      if (dir < 0 && tile.previousElementSibling) grid.insertBefore(tile, tile.previousElementSibling);
+      if (dir > 0 && tile.nextElementSibling) grid.insertBefore(tile.nextElementSibling, tile);
+      Array.from(grid.children).forEach(function (t, i) { t.querySelector('.num').textContent = i + 1; });
     }
   </script>
 </body>

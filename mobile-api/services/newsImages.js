@@ -95,4 +95,17 @@ async function repairOldNewsImages() {
   }
 }
 
-module.exports = { importImageFromUrl, saveUploadedImage, repairOldNewsImages, mediaUrlFor };
+// Posts can have several photos (swiped like an Instagram carousel). image_urls
+// holds them in order; image_url keeps the first one for older app versions.
+const newsColumnsReady = pool.query(
+  "ALTER TABLE news ADD COLUMN IF NOT EXISTS image_urls JSONB NOT NULL DEFAULT '[]'::jsonb"
+).catch((err) => console.error('news.image_urls migration failed:', err));
+
+// The photos of a news row, oldest posts (single image_url) included.
+function imagesOf(row) {
+  const list = Array.isArray(row.image_urls) ? row.image_urls.filter(Boolean) : [];
+  if (list.length) return list;
+  return row.image_url ? [row.image_url] : [];
+}
+
+module.exports = { importImageFromUrl, saveUploadedImage, repairOldNewsImages, mediaUrlFor, newsColumnsReady, imagesOf };
