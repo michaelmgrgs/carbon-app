@@ -41,6 +41,18 @@ const newsAdminRouter = require('./mobile-api/routes/newsAdmin');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// carbonegypt.com is the public brand domain: it only serves the Instagram links page.
+// The admin, API and everything else stay on the DigitalOcean address only.
+const PUBLIC_DOMAIN = /(^|\.)carbonegypt\.com$/i;
+const PUBLIC_PATHS = new Set(['/iglinks', '/images/carbon-wordmark-white.png', '/images/links-hero.jpg', '/images/carbon-logo.png']);
+app.use((req, res, next) => {
+  if (!PUBLIC_DOMAIN.test(req.hostname || '')) return next();
+  const p = req.path.toLowerCase().replace(/\/+$/, '') || '/';
+  if (PUBLIC_PATHS.has(p) && (req.method === 'GET' || req.method === 'HEAD')) return next();
+  if (p === '/') return res.redirect(302, '/IGLinks');
+  res.status(404).type('text').send('Not found');
+});
+
 app.use(bodyParser.urlencoded({ extended: true }));
 
 // Use the express-session middleware
@@ -92,6 +104,9 @@ app.get('/privacy', (req, res) => res.render('legal/privacy', legalPageData));
 app.get('/support', (req, res) => res.render('legal/support', legalPageData));
 app.get('/refunds', (req, res) => res.render('legal/refunds', { ...legalPageData, lastUpdated: 'November 25, 2026' }));
 app.get('/terms', (req, res) => res.render('legal/terms', { ...legalPageData, lastUpdated: 'November 25, 2026' }));
+
+// Instagram link-in-bio page (public, no login); paths are not case-sensitive, so /iglinks works too
+app.get('/IGLinks', (req, res) => res.render('links'));
 
 // Routes
 app.use('/registration', RegistrationComponent);
