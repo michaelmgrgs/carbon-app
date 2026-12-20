@@ -41,16 +41,19 @@ const newsAdminRouter = require('./mobile-api/routes/newsAdmin');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// carbonegypt.com is the public brand domain: it only serves the Instagram links page.
-// The admin, API and everything else stay on the DigitalOcean address only.
+// carbonegypt.com is the public website (website/ folder) plus the unlisted Instagram
+// links page at /IGLinks. The admin, API and everything else stay on the DigitalOcean
+// address only: no other backend path answers on this domain.
 const PUBLIC_DOMAIN = /(^|\.)carbonegypt\.com$/i;
-const PUBLIC_PATHS = new Set(['/iglinks', '/images/carbon-wordmark-white.png', '/images/links-hero.jpg', '/images/carbon-logo.png']);
+const LINKS_PAGE_IMAGES = new Set(['/images/carbon-wordmark-white.png', '/images/links-hero.jpg', '/images/carbon-logo.png']);
+const websiteDir = path.join(__dirname, 'website');
+const serveWebsite = express.static(websiteDir, { index: 'index.html', redirect: false, maxAge: '1h' });
 app.use((req, res, next) => {
   if (!PUBLIC_DOMAIN.test(req.hostname || '')) return next();
+  if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).end();
   const p = req.path.toLowerCase().replace(/\/+$/, '') || '/';
-  if (PUBLIC_PATHS.has(p) && (req.method === 'GET' || req.method === 'HEAD')) return next();
-  if (p === '/') return res.redirect(302, '/IGLinks');
-  res.status(404).type('text').send('Not found');
+  if (p === '/iglinks' || LINKS_PAGE_IMAGES.has(p)) return next();
+  serveWebsite(req, res, () => res.status(404).sendFile(path.join(websiteDir, '404.html')));
 });
 
 app.use(bodyParser.urlencoded({ extended: true }));
