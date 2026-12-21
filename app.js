@@ -47,7 +47,7 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC_DOMAIN = /(^|\.)carbonegypt\.com$/i;
 const LINKS_PAGE_IMAGES = new Set(['/images/carbon-wordmark-white.png', '/images/links-hero.jpg', '/images/carbon-logo.png']);
 const websiteDir = path.join(__dirname, 'website');
-const serveWebsite = express.static(websiteDir, { index: 'index.html', redirect: false, maxAge: '1h' });
+const serveWebsite = express.static(websiteDir, { index: 'index.html', extensions: ['html'], redirect: false, maxAge: '1h' });
 app.use((req, res, next) => {
   if (!PUBLIC_DOMAIN.test(req.hostname || '')) return next();
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).end();

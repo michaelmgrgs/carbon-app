@@ -86,6 +86,8 @@
     .card .t { position: absolute; left: 18px; right: 18px; bottom: 16px; z-index: 1; }
     .card h3 { font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: 30px; text-transform: uppercase; line-height: 1; }
     .card p { font-size: 13.5px; color: rgba(255,255,255,.8); margin-top: 6px; line-height: 1.4; }
+    .card { text-decoration: none; display: block; }
+    .card h3::after { content: ' →'; color: var(--red); }
     .card .lvl { position: absolute; top: 14px; left: 14px; z-index: 1; font-size: 11px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; background: rgba(0,0,0,.55); padding: 5px 9px; border-radius: 999px; }
     @media (max-width: 960px) { .classes { grid-template-columns: repeat(2, 1fr); } }
     @media (max-width: 520px) { .card h3 { font-size: 24px; } .card p { display: none; } }
@@ -170,7 +172,7 @@
     <ul>
       <li><a href="#classes">Classes</a></li>
       <li><a href="#start">First class</a></li>
-      <li><a href="#coaching">Online Coaching</a></li>
+      <li><a href="/online-coaching">Online Coaching</a></li>
       <li><a href="#visit">Visit</a></li>
       <li><a class="btn red" href="#app">Get the app</a></li>
     </ul>
@@ -191,7 +193,7 @@
     <div class="pics">
       <img src="assets/j345.jpg" alt="Athlete lifting a plate overhead at Carbon">
       <img src="assets/a199.jpg" alt="Box jump during a Carbon class">
-      <img src="assets/a219.jpg" alt="Carbon coach with members">
+      <img src="assets/train-kb.jpg" alt="Kettlebell swing during a Carbon class">
     </div>
   </div>
 </header>
@@ -212,14 +214,14 @@
       <p>Every class is coached. Start with Bootcamp, grow into Box, or train for race day with HYROX. See the full week and book your spot in the app.</p>
     </div>
     <div class="classes">
-      <div class="card reveal"><span class="lvl">All levels</span><img src="assets/class-bootcamp.jpg" alt="" loading="lazy"><div class="t"><h3>Bootcamp</h3><p>Where fitness meets fun. Burn fat, tone up, build a healthier lifestyle.</p></div></div>
-      <div class="card reveal"><span class="lvl">Advanced</span><img src="assets/class-box.jpg" alt="" loading="lazy"><div class="t"><h3>Box</h3><p>Weightlifting, advanced skills and conditioning. This is where you grow.</p></div></div>
-      <div class="card reveal"><img src="assets/class-hyrox.jpg" alt="" loading="lazy"><div class="t"><h3>HYROX</h3><p>Running plus functional stations. Build your engine for race day.</p></div></div>
-      <div class="card reveal"><img src="assets/class-strength-conditioning.jpg" alt="" loading="lazy"><div class="t"><h3>Strength &amp; Conditioning</h3><p>Strength and cardio together to build muscle and fitness.</p></div></div>
-      <div class="card reveal"><img src="assets/class-gymnastics.jpg" alt="" loading="lazy"><div class="t"><h3>Gymnastics</h3><p>Pull-ups, handstands and bodyweight skills, with proper technique.</p></div></div>
-      <div class="card reveal"><img src="assets/class-core-abs.jpg" alt="" loading="lazy"><div class="t"><h3>Core &amp; Abs</h3><p>A stronger core, better stability, sculpted abs.</p></div></div>
-      <div class="card reveal"><img src="assets/class-mobility.jpg" alt="" loading="lazy"><div class="t"><h3>Mobility</h3><p>Flexibility and joint mobility, so you move pain-free.</p></div></div>
-      <div class="card reveal"><img src="assets/class-personal-training.jpg" alt="" loading="lazy"><div class="t"><h3>Personal Training</h3><p>One-on-one coaching built around your goals.</p></div></div>
+      <a class="card reveal" href="/classes/bootcamp"><span class="lvl">All levels</span><img src="assets/class-bootcamp.jpg" alt="" loading="lazy"><div class="t"><h3>Bootcamp</h3><p>Where fitness meets fun. Burn fat, tone up, build a healthier lifestyle.</p></div></a>
+      <a class="card reveal" href="/classes/box"><span class="lvl">Advanced</span><img src="assets/class-box.jpg" alt="" loading="lazy"><div class="t"><h3>Box</h3><p>Weightlifting, advanced skills and conditioning. This is where you grow.</p></div></a>
+      <a class="card reveal" href="/classes/hyrox"><img src="assets/class-hyrox.jpg" alt="" loading="lazy"><div class="t"><h3>HYROX</h3><p>Running plus functional stations. Build your engine for race day.</p></div></a>
+      <a class="card reveal" href="/classes/strength-conditioning"><img src="assets/class-strength-conditioning.jpg" alt="" loading="lazy"><div class="t"><h3>Strength &amp; Conditioning</h3><p>Strength and cardio together to build muscle and fitness.</p></div></a>
+      <a class="card reveal" href="/classes/gymnastics"><img src="assets/class-gymnastics.jpg" alt="" loading="lazy"><div class="t"><h3>Gymnastics</h3><p>Pull-ups, handstands and bodyweight skills, with proper technique.</p></div></a>
+      <a class="card reveal" href="/classes/core-abs"><img src="assets/class-core-abs.jpg" alt="" loading="lazy"><div class="t"><h3>Core &amp; Abs</h3><p>A stronger core, better stability, sculpted abs.</p></div></a>
+      <a class="card reveal" href="/classes/mobility"><img src="assets/class-mobility.jpg" alt="" loading="lazy"><div class="t"><h3>Mobility</h3><p>Flexibility and joint mobility, so you move pain-free.</p></div></a>
+      <a class="card reveal" href="/classes/personal-training"><img src="assets/class-personal-training.jpg" alt="" loading="lazy"><div class="t"><h3>Personal Training</h3><p>One-on-one coaching built around your goals.</p></div></a>
     </div>
   </div>
 </section>
@@ -273,12 +275,12 @@
 <section class="coach" id="coaching">
   <div class="wrap">
     <div class="grid reveal">
-      <img src="assets/a229.jpg" alt="Carbon coach" loading="lazy">
+      <img src="assets/train-plate.jpg" alt="Athlete training with a plate" loading="lazy">
       <div class="copy">
         <span class="label" style="align-self:flex-start">Carbon Coaching</span>
         <h2 class="head">Your coach.<br><em>Anywhere.</em></h2>
         <p>Can't make it to the gym? Get a training plan built for you, your goals and your equipment, with a Carbon coach checking in on your progress. Wherever you are.</p>
-        <a class="btn red" style="align-self:flex-start" href="https://ig.me/m/carbon.egypt">DM us “COACH”</a>
+        <div style="display:flex;flex-wrap:wrap;gap:12px"><a class="btn red" href="https://ig.me/m/carbon.egypt">DM us “COACH”</a><a class="btn line" href="/online-coaching">How it works</a></div>
       </div>
     </div>
   </div>
