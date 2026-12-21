@@ -94,7 +94,7 @@ const CLASSES = [
 ];
 
 const COACHING = {
-  slug: 'online-coaching', name: 'Online Coaching', level: 'Carbon Coaching', img: 'train-plate.jpg', pos: 'center 3%', coaching: true,
+  slug: 'online-coaching', name: 'Online Coaching', level: 'Carbon Coaching', img: 'coach-online.jpg', pos: 'center 22%', coaching: true,
   tagline: 'Your coach. Anywhere. A plan built for you, with a Carbon coach checking in.',
   about: [
     'Can’t make it to the gym? With Online Coaching, a Carbon coach builds your training plan around your goals, your schedule and the equipment you have, at home, at another gym or while you travel.',
