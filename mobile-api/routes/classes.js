@@ -45,7 +45,7 @@ router.get('/', authenticateMobile, async (req, res) => {
 
     // Get this user's own upcoming bookings so we can flag `isBookedByMe`
     const myBookings = await pool.query(
-      `SELECT class_id, class_date FROM class_bookings WHERE user_id = $1 AND status = 'booked' AND class_date >= CURRENT_DATE`,
+      `SELECT class_id, class_date FROM class_bookings WHERE user_id = $1 AND status IN ('booked', 'attended') AND class_date >= CURRENT_DATE`,
       [req.mobileUser.id]
     );
     const myBookingSet = new Set(myBookings.rows.map((b) => `${b.class_id}_${moment(b.class_date).format('YYYY-MM-DD')}`));
@@ -54,7 +54,7 @@ router.get('/', authenticateMobile, async (req, res) => {
     const countsResult = await pool.query(
       `SELECT class_id, class_date, COUNT(*) AS booked_count
        FROM class_bookings
-       WHERE status = 'booked' AND class_date BETWEEN CURRENT_DATE AND CURRENT_DATE + $1::int
+       WHERE status IN ('booked', 'attended') AND class_date BETWEEN CURRENT_DATE AND CURRENT_DATE + $1::int
        GROUP BY class_id, class_date`,
       [days]
     );
@@ -132,10 +132,10 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
       return res.status(400).json({ error: 'This class has already started or passed' });
     }
 
-    // Capacity check (locks existing booking rows for this class/date to prevent overbooking race conditions)
+    // Capacity check (the class row is locked above, so two people can't take the last place)
     if (cls.capacity != null) {
       const countResult = await client.query(
-        `SELECT COUNT(*) FROM class_bookings WHERE class_id = $1 AND class_date = $2 AND status = 'booked' FOR UPDATE`,
+        `SELECT COUNT(*) FROM class_bookings WHERE class_id = $1 AND class_date = $2 AND status IN ('booked', 'attended')`,
         [classId, classDate]
       );
       if (parseInt(countResult.rows[0].count, 10) >= cls.capacity) {
@@ -159,7 +159,17 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
       });
     }
     if (picked.none) {
+      const activeToday = await usableSubscriptions(client, {
+        userId: req.mobileUser.id, branchName: cls.branch_name, categories: CLASS_CATEGORIES,
+      });
       await client.query('ROLLBACK');
+      const lastDay = activeToday.length ? moment(activeToday[activeToday.length - 1].end_date) : null;
+      if (lastDay && lastDay.isBefore(classDate, 'day')) {
+        return res.status(403).json({
+          error: `Your package ends on ${lastDay.format('D MMM YYYY')}, before this class. Renew it to book this date.`,
+          code: 'PACKAGE_ENDS_BEFORE_CLASS',
+        });
+      }
       return res.status(403).json({
         error: `You don't have an active class package with sessions left for ${cls.branch_name}. Personal Training and online packages can't be used to book classes.`,
         code: 'NO_ACTIVE_PACKAGE',
@@ -258,7 +268,9 @@ router.post('/bookings/:bookingId/cancel', authenticateMobile, async (req, res) 
     const booking = bookingResult.rows[0];
     if (booking.status !== 'booked') {
       await client.query('ROLLBACK');
-      return res.status(409).json({ error: 'This booking is already cancelled' });
+      return res.status(409).json({
+        error: booking.status === 'attended' ? "You already checked in to this class, so it can't be cancelled." : 'This booking is already cancelled',
+      });
     }
 
     const classStart = moment(`${moment(booking.class_date).format('YYYY-MM-DD')} ${booking.start_time}`, 'YYYY-MM-DD HH:mm:ss');

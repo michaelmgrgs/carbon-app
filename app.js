@@ -107,7 +107,7 @@ app.use('/media', require('./mobile-api/routes/media'));
 const legalPageData = { contactEmail: process.env.SUPPORT_EMAIL || '', lastUpdated: 'December 13, 2026' };
 app.get('/privacy', (req, res) => res.render('legal/privacy', legalPageData));
 app.get('/support', (req, res) => res.render('legal/support', legalPageData));
-app.get('/refunds', (req, res) => res.render('legal/refunds', { ...legalPageData, lastUpdated: 'November 25, 2026' }));
+app.get('/refunds', (req, res) => res.render('legal/refunds', { ...legalPageData, lastUpdated: 'December 22, 2026' }));
 app.get('/terms', (req, res) => res.render('legal/terms', { ...legalPageData, lastUpdated: 'November 25, 2026' }));
 
 // Instagram link-in-bio page (public, no login); paths are not case-sensitive, so /iglinks works too

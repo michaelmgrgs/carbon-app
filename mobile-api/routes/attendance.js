@@ -5,6 +5,7 @@ const pool = require('../../db');
 const { authenticateMobile } = require('../middleware/mobileAuth');
 const { verifyDeskToken } = require('../services/deskQr');
 const { publishCheckin } = require('../services/checkinEvents');
+const { attendBookedClass } = require('../services/bookedClass');
 const { usableSubscriptions, pickSubscription, CHECKIN_CATEGORIES } = require('../services/packageRules');
 
 // A second scan at the same branch within this window is refused instead of
@@ -74,6 +75,33 @@ router.post('/check-in', authenticateMobile, async (req, res) => {
       return res.status(409).json({
         error: `You already checked in at ${branchName} at ${cairoTime(last)}. No session was used. You can check in again after ${cairoTime(nextAllowed)}.`,
         code: 'ALREADY_CHECKED_IN',
+      });
+    }
+
+    // Booked this class already? The booking used the session, so this scan is free.
+    const booked = await attendBookedClass(client, { userId, branchName });
+    if (booked) {
+      const visit = await client.query(
+        `INSERT INTO attendance (user_id, package_id, branch_name, timestamp)
+         VALUES ($1, $2, $3, NOW()) RETURNING attendance_id, timestamp`,
+        [userId, booked.package_id, branchName]
+      );
+      await publishCheckin({
+        status: 'checked_in',
+        userId,
+        name,
+        branchName,
+        packageName: booked.package_name,
+        sessionsLeft: booked.sessions_left,
+        attendanceId: visit.rows[0].attendance_id,
+      }, client);
+      await client.query('COMMIT');
+      return res.json({
+        success: true,
+        message: `Checked in for ${booked.class_name}! Your booking already used the session, so nothing more was deducted.`,
+        sessionsLeft: booked.sessions_left,
+        packageName: booked.package_name,
+        checkedInAt: visit.rows[0].timestamp,
       });
     }
 

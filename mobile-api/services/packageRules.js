@@ -97,7 +97,8 @@ async function createSubscriptions(client, { pkg, userId, partnerUserId = null, 
 
 /**
  * The member's usable subscriptions at a branch, soonest to expire first.
- * A package bought to start later isn't used before its start date.
+ * A package bought to start later isn't used before its start date, and a class (onDate)
+ * can't be booked for a day after the package expires.
  */
 async function usableSubscriptions(db, { userId, branchName, categories, onDate = null }) {
   await ready;
@@ -106,7 +107,7 @@ async function usableSubscriptions(db, { userId, branchName, categories, onDate 
      FROM user_subscriptions us
      JOIN gym_packages gp ON gp.package_id = us.package_id
      WHERE us.user_id = $1 AND us.branch_name = $2 AND us.sessions_left > 0
-       AND us.end_date >= CURRENT_DATE
+       AND us.end_date >= COALESCE($4::date, ${CAIRO_TODAY})
        AND (us.start_date IS NULL OR us.start_date <= COALESCE($4::date, ${CAIRO_TODAY}))
        AND gp.category = ANY($3)
      ORDER BY us.end_date ASC, us.subscription_id ASC
