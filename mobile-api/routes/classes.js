@@ -3,10 +3,13 @@ const router = express.Router();
 const moment = require('moment');
 const pool = require('../../db');
 const { authenticateMobile } = require('../middleware/mobileAuth');
-const { usableSubscriptions, pickSubscription, CLASS_CATEGORIES } = require('../services/packageRules');
+const { usableSubscriptions, pickSubscription, CLASS_CATEGORIES, CAIRO_TODAY } = require('../services/packageRules');
 const { decorateClasses } = require('../services/content');
+const { cairoNow, classStartsAt } = require('../services/bookedClass');
+const { publishCheckin } = require('../services/checkinEvents');
 
 const CANCEL_CUTOFF_HOURS = 2; // refund only if cancelled this many hours before class start
+const memberName = (req) => `${req.mobileUser.firstName || ''} ${req.mobileUser.lastName || ''}`.trim();
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // GET /api/mobile/classes?branch=CFC&days=7
@@ -40,12 +43,12 @@ router.get('/', authenticateMobile, async (req, res) => {
     // Build the list of concrete dates (today .. today+days) we're expanding into
     const dates = [];
     for (let i = 0; i < days; i++) {
-      dates.push(moment().add(i, 'days'));
+      dates.push(cairoNow().add(i, 'days'));
     }
 
     // Get this user's own upcoming bookings so we can flag `isBookedByMe`
     const myBookings = await pool.query(
-      `SELECT class_id, class_date FROM class_bookings WHERE user_id = $1 AND status IN ('booked', 'attended') AND class_date >= CURRENT_DATE`,
+      `SELECT class_id, class_date FROM class_bookings WHERE user_id = $1 AND status IN ('booked', 'attended') AND class_date >= ${CAIRO_TODAY}`,
       [req.mobileUser.id]
     );
     const myBookingSet = new Set(myBookings.rows.map((b) => `${b.class_id}_${moment(b.class_date).format('YYYY-MM-DD')}`));
@@ -54,7 +57,7 @@ router.get('/', authenticateMobile, async (req, res) => {
     const countsResult = await pool.query(
       `SELECT class_id, class_date, COUNT(*) AS booked_count
        FROM class_bookings
-       WHERE status IN ('booked', 'attended') AND class_date BETWEEN CURRENT_DATE AND CURRENT_DATE + $1::int
+       WHERE status IN ('booked', 'attended') AND class_date BETWEEN ${CAIRO_TODAY} AND ${CAIRO_TODAY} + $1::int
        GROUP BY class_id, class_date`,
       [days]
     );
@@ -68,7 +71,7 @@ router.get('/', authenticateMobile, async (req, res) => {
         if (DAY_NAMES[date.day()] !== cls.day_of_week) continue;
 
         // Skip class instances that have already started today
-        const classStart = moment(`${date.format('YYYY-MM-DD')} ${cls.start_time}`, 'YYYY-MM-DD HH:mm:ss');
+        const classStart = classStartsAt(date.format('YYYY-MM-DD'), cls.start_time);
         if (classStart.isBefore(moment())) continue;
 
         const key = `${cls.class_id}_${date.format('YYYY-MM-DD')}`;
@@ -126,8 +129,8 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
       return res.status(400).json({ error: 'That date does not match this class\'s weekly schedule' });
     }
 
-    const classStart = moment(`${classDate} ${cls.start_time}`, 'YYYY-MM-DD HH:mm:ss');
-    if (classStart.isBefore(moment())) {
+    const classStart = classStartsAt(classDate, cls.start_time);
+    if (!classStart.isAfter(moment())) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'This class has already started or passed' });
     }
@@ -196,12 +199,16 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
       return res.status(409).json({ error: 'You already booked this class', code: 'ALREADY_BOOKED' });
     }
 
+    await publishCheckin({
+      status: 'booked', userId: req.mobileUser.id, name: memberName(req), branchName: cls.branch_name,
+      packageName: sub.name, sessionsLeft: sub.sessions_left - 1, className: cls.class_name, when: classStart.format('ddd D MMM, h:mm A'),
+    }, client);
     await client.query('COMMIT');
     res.status(201).json({
       bookingId: bookingResult.rows[0].id,
       sessionsLeft: sub.sessions_left - 1,
       packageName: sub.name,
-      message: `Booked! ${cls.class_name} on ${classDate}.`,
+      message: `${cls.class_name}, ${classStart.format('ddd D MMM [at] h:mm A')}. Your session is deducted, so there's no need to scan: just come in.`,
     });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -233,7 +240,7 @@ router.get('/mine', authenticateMobile, async (req, res) => {
       JOIN classes_schedule cs ON cs.class_id = cb.class_id
       LEFT JOIN class_coaches cc ON cc.class_id = cs.class_id
       LEFT JOIN coaches c ON c.coach_id = cc.coach_id
-      WHERE cb.user_id = $1 AND cb.class_date ${scope === 'upcoming' ? '>=' : '<'} CURRENT_DATE
+      WHERE cb.user_id = $1 AND cb.class_date ${scope === 'upcoming' ? '>=' : '<'} ${CAIRO_TODAY}
       GROUP BY cb.id, cs.class_name, cs.branch_name, cs.start_time, cs.end_time
       ORDER BY cb.class_date ${scope === 'upcoming' ? 'ASC' : 'DESC'}, cs.start_time ASC
       LIMIT 50`;
@@ -256,7 +263,7 @@ router.post('/bookings/:bookingId/cancel', authenticateMobile, async (req, res) 
     await client.query('BEGIN');
 
     const bookingResult = await client.query(
-      `SELECT cb.*, cs.start_time, cs.class_name
+      `SELECT cb.*, cs.start_time, cs.class_name, cs.branch_name
        FROM class_bookings cb JOIN classes_schedule cs ON cs.class_id = cb.class_id
        WHERE cb.id = $1 AND cb.user_id = $2 FOR UPDATE`,
       [req.params.bookingId, req.mobileUser.id]
@@ -273,7 +280,11 @@ router.post('/bookings/:bookingId/cancel', authenticateMobile, async (req, res) 
       });
     }
 
-    const classStart = moment(`${moment(booking.class_date).format('YYYY-MM-DD')} ${booking.start_time}`, 'YYYY-MM-DD HH:mm:ss');
+    const classStart = classStartsAt(moment(booking.class_date).format('YYYY-MM-DD'), booking.start_time);
+    if (!classStart.isAfter(moment())) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: "This class has already started, so it can't be cancelled." });
+    }
     const hoursUntilClass = classStart.diff(moment(), 'hours', true);
     const refund = hoursUntilClass >= CANCEL_CUTOFF_HOURS;
 
@@ -284,6 +295,10 @@ router.post('/bookings/:bookingId/cancel', authenticateMobile, async (req, res) 
     }
 
     await client.query(`UPDATE class_bookings SET status = 'cancelled', cancelled_at = NOW() WHERE id = $1`, [booking.id]);
+    await publishCheckin({
+      status: 'booking_cancelled', userId: req.mobileUser.id, name: memberName(req), branchName: booking.branch_name,
+      className: booking.class_name, when: classStart.format('ddd D MMM, h:mm A'), refunded: refund,
+    }, client);
     await client.query('COMMIT');
 
     res.json({

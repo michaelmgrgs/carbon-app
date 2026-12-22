@@ -3,6 +3,7 @@ const router = express.Router();
 const QRCode = require('qrcode');
 const { authenticate, checkRole } = require('../../components/authMiddleware/authMiddleware');
 const { signDeskToken, replaceDeskCode, getVersion } = require('../services/deskQr');
+const { bookingsForDay } = require('../services/bookedClass');
 const { onCheckin } = require('../services/checkinEvents');
 
 const staffOnly = [authenticate, checkRole(['superadmin', 'admin'])];
@@ -28,6 +29,16 @@ router.get('/live/events', authenticate, checkRole(['superadmin', 'admin', 'sale
     clearInterval(heartbeat);
     unsubscribe();
   });
+});
+
+// GET /attendance/desk/:branchName/bookings?day=0|1 — who booked today / tomorrow
+router.get('/:branchName/bookings', staffOnly, async (req, res) => {
+  try {
+    res.json(await bookingsForDay(req.params.branchName, req.query.day === '1' ? 1 : 0));
+  } catch (err) {
+    console.error('Desk bookings error:', err);
+    res.status(500).json({ error: 'Could not load the bookings.' });
+  }
 });
 
 // GET /attendance/desk/:branchName — the branch's fixed check-in code: print it,

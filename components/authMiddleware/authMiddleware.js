@@ -9,7 +9,9 @@ const authenticate = (req, res, next) => {
     // Pages go to the login screen and come back afterwards. Actions (save, delete,
     // sell...) are refused: they can't be replayed after logging in.
     if (req.method === 'GET') {
-        req.session.targetUrl = req.originalUrl;
+        // Only real pages: open tabs also ask for data in the background (live feed,
+        // lists), and coming back to one of those would show raw text.
+        if ((req.get('accept') || '').includes('text/html')) req.session.targetUrl = req.originalUrl;
         return res.redirect('/login');
     }
     return res.status(401).send('Please log in again. <a href="/login">Log in</a>');

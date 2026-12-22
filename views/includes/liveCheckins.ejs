@@ -10,6 +10,7 @@
   }
   .checkin-toast.duplicate { border-left-color: #F2A93B; }
   .checkin-toast.no_package { border-left-color: #E8483D; }
+  .checkin-toast.booking_cancelled { border-left-color: #8A8D90; }
   .checkin-toast strong { display: block; margin-bottom: 2px; }
   .checkin-toast span { color: #b5b8bb; font-size: 13px; }
   #checkin-enable {
@@ -24,11 +25,13 @@
   if (window.__carbonLiveCheckins || !window.EventSource) return;
   window.__carbonLiveCheckins = true;
 
-  var TITLES = { checked_in: '✅ Checked in', duplicate: '⚠️ Double scan blocked', no_package: '❌ No active package' };
+  var TITLES = { checked_in: '✅ Checked in', duplicate: '⚠️ Double scan blocked', no_package: '❌ No active package', booked: '📅 Booked a class', booking_cancelled: '↩️ Cancelled a booking' };
 
   function describe(e) {
     var who = (e.name || ('Member #' + e.userId)) + ' · ' + e.branchName;
     if (e.status === 'checked_in') return who + ' · ' + (e.packageName ? e.packageName + ' · ' : '') + e.sessionsLeft + ' sessions left';
+    if (e.status === 'booked') return who + ' · ' + e.className + ', ' + e.when + ' · session deducted, ' + e.sessionsLeft + ' left';
+    if (e.status === 'booking_cancelled') return who + ' · ' + e.className + ', ' + e.when + (e.refunded ? ' · session returned' : ' · late, session not returned');
     if (e.status === 'duplicate') return who + ' · already checked in less than 30 min ago';
     return who + ' · tried to check in without sessions';
   }
@@ -45,7 +48,7 @@
     el.appendChild(title); el.appendChild(body);
     el.onclick = function () { el.remove(); };
     box.prepend(el);
-    setTimeout(function () { el.remove(); }, e.status === 'checked_in' ? 6000 : 12000);
+    setTimeout(function () { el.remove(); }, e.status === 'checked_in' || e.status === 'booked' ? 6000 : 12000);
     while (box.children.length > 5) box.lastChild.remove();
   }
 

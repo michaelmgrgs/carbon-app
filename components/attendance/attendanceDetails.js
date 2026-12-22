@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../../db');
-const moment = require('moment');
+const moment = require('moment-timezone');
+const { recordFinishedBookings } = require('../../mobile-api/services/bookedClass');
 const { authenticate, checkRole } = require('../authMiddleware/authMiddleware');
 
 
@@ -61,7 +62,7 @@ async function getAttendanceDetailsByBranchAndDate(branch, date) {
         // Format the timestamp in the result before returning
         const formattedResult = result.rows.map(row => ({
             ...row,
-            timestamp: moment(row.timestamp).add(3, 'hours').format('DD-MM-YYYY, h:mma')
+            timestamp: moment(row.timestamp).tz('Africa/Cairo').format('DD-MM-YYYY, h:mma')
         }));
 
         return formattedResult;
@@ -76,6 +77,8 @@ router.get('/:branch/attendanceDetails', authenticate, checkRole(['superadmin', 
     const date = req.query.date; // Retrieve date from query parameter
 
     try {
+        // Booked members don't scan: save their finished classes first so they show here.
+        await recordFinishedBookings().catch((err) => console.error('Saving booked classes failed:', err));
         const attendanceDetails = await getAttendanceDetailsByBranchAndDate(branch, date);
         res.json(attendanceDetails);
     } catch (error) {

@@ -1,0 +1,67 @@
+<%# Members who booked a class today or tomorrow, for the front desk. Needs branchName.
+    Refreshes when someone books, cancels or checks in, and when the page is shown again. %>
+<style>
+  .bk-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .bk-head h2 { margin: 0; }
+  .bk-days button { flex: none; padding: 6px 14px; margin: 0 0 0 6px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; background: transparent; color: inherit; border: 1px solid #8A8D90; width: auto; }
+  .bk-days button.on { background: #D6362F; border-color: #D6362F; color: #fff; }
+  .bk-note { font-size: 13px; opacity: .7; margin: 6px 0 14px; }
+  .bk-class { margin: 0 0 16px; text-align: left; }
+  .bk-class h3 { font-size: 15px; margin: 0 0 4px; }
+  .bk-class ul { list-style: none; margin: 0; padding: 0; }
+  .bk-class li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid rgba(138,141,144,.35); font-size: 14px; }
+  .bk-class li small { display: block; opacity: .7; font-size: 12px; }
+  .bk-tag { color: #2f9e63; font-weight: 700; white-space: nowrap; }
+</style>
+<div id="bookedMembers">
+  <div class="bk-head">
+    <h2>Booked members</h2>
+    <div class="bk-days"><button type="button" data-day="0" class="on">Today</button><button type="button" data-day="1">Tomorrow</button></div>
+  </div>
+  <p class="bk-note">Already checked in by booking: the session is deducted. No scan and no desk entry needed.</p>
+  <div id="bk-list">Loading…</div>
+</div>
+<script>
+(function () {
+  var branch = <%- JSON.stringify(branchName).replace(/</g, '\\u003c') %>, day = 0, timer = null;
+  var list = document.getElementById('bk-list');
+  function el(tag, text, cls) { var n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }
+  function load() {
+    var asked = day;
+    fetch('/attendance/desk/' + encodeURIComponent(branch) + '/bookings?day=' + asked, { headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok || r.redirected) throw new Error(); return r.json(); })
+      .then(function (data) {
+        if (asked !== day) return;
+        list.textContent = '';
+        if (!data.classes.length) { list.textContent = asked ? 'No bookings for tomorrow yet.' : 'No bookings today yet.'; return; }
+        data.classes.forEach(function (c) {
+          var box = el('div', null, 'bk-class');
+          box.appendChild(el('h3', c.class_name + ' · ' + c.starts + ' – ' + c.ends + ' · ' + c.members.length + ' booked'));
+          var ul = el('ul');
+          c.members.forEach(function (m) {
+            var li = el('li'), who = el('div', (m.name || 'Member') + ' #' + m.userId);
+            who.appendChild(el('small', m.package + ' · ' + m.sessionsLeft + ' left'));
+            li.appendChild(who);
+            li.appendChild(el('span', m.status === 'attended' ? '✓ Attended' : '✓ Booked', 'bk-tag'));
+            ul.appendChild(li);
+          });
+          box.appendChild(ul); list.appendChild(box);
+        });
+      })
+      .catch(function () { list.textContent = 'Could not load the bookings. Refresh the page to try again.'; });
+  }
+  document.querySelectorAll('.bk-days button').forEach(function (b) {
+    b.onclick = function () {
+      day = Number(b.dataset.day);
+      document.querySelectorAll('.bk-days button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      load();
+    };
+  });
+  window.addEventListener('carbon:checkin', function (ev) {
+    if (ev.detail.branchName !== branch) return;
+    clearTimeout(timer); timer = setTimeout(load, 500);
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+  load();
+})();
+</script>
