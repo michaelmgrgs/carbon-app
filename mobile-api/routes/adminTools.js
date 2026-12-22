@@ -75,6 +75,7 @@ const transfers = require('../services/transfers');
 async function renderTransfers(res, extra = {}) {
   res.render('mobileHub/transfers', {
     settings: await transfers.getSettings(), list: await transfers.recentTransfers(), top: await transfers.topSendersThisMonth(),
+    resellers: await transfers.possibleResellers(), resellerDays: transfers.RESELLER_DAYS, maxRecipients: transfers.MAX_RECIPIENTS,
     saved: null, message: null, error: null, ...extra,
   });
 }

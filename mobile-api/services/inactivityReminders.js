@@ -1,5 +1,6 @@
 const pool = require('../../db');
 const { sendPushToUser } = require('./pushNotifications');
+const { ready: packagesReady } = require('./packageRules');
 
 const INACTIVE_AFTER_DAYS = 7;   // no check-in in this many days = "inactive"
 const REMIND_COOLDOWN_DAYS = 7;  // don't nag the same person more than once per week
@@ -46,6 +47,7 @@ function pickMessage(set, lastKey) {
  */
 async function runInactivityCheck() {
   await ready;
+  await packagesReady;
   const query = `
     SELECT u.id, u.first_name, u.last_name, u.phone_number, ir.last_message,
            (SELECT MAX(a.timestamp) FROM attendance a WHERE a.user_id = u.id) AS last_attendance,
@@ -63,6 +65,9 @@ async function runInactivityCheck() {
       AND (ir.last_sent_at IS NULL OR ir.last_sent_at < NOW() - INTERVAL '${REMIND_COOLDOWN_DAYS} days')
       AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.user_id = u.id
                       AND a.timestamp >= NOW() - INTERVAL '${INACTIVE_AFTER_DAYS} days')
+      -- Online Plan Only clients train elsewhere, so no check-ins is normal
+      AND NOT EXISTS (SELECT 1 FROM user_subscriptions us JOIN gym_packages gp ON gp.package_id = us.package_id
+                      WHERE us.user_id = u.id AND us.end_date >= CURRENT_DATE AND gp.category = 'online_plan')
   `;
 
   const { rows } = await pool.query(query);

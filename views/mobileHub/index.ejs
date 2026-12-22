@@ -97,9 +97,10 @@
       </a>
 
       <a class="card" href="/admin-tools/transfers">
+        <% if (resellerCount > 0) { %><span class="badge">⚠️ <%= resellerCount %> possible reseller<%= resellerCount === 1 ? '' : 's' %></span><% } %>
         <div class="icon">🔁</div>
         <h3>Session Transfers</h3>
-        <p>Members sharing sessions from their bundles. See every transfer, undo mistakes, and set a monthly limit.</p>
+        <p>Members sharing sessions from their bundles. See every transfer, undo mistakes, and spot members who may be reselling.</p>
       </a>
 
       <a class="card" href="/admin-tools/closed-accounts">

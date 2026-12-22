@@ -553,11 +553,11 @@ router.get('/:branchName/activePackages', authenticate, checkRole(['superadmin',
         const isUserId = /^\d+$/.test(searchTerm);
 
         const query = isUserId
-            ? `SELECT us.*, gp.name
+            ? `SELECT us.*, gp.name, gp.category
                FROM user_subscriptions us
                LEFT JOIN gym_packages gp ON us.package_id = gp.package_id
                WHERE us.user_id = $1`
-            : `SELECT us.*, gp.name
+            : `SELECT us.*, gp.name, gp.category
                FROM user_subscriptions us
                LEFT JOIN gym_packages gp ON us.package_id = gp.package_id
                WHERE us.user_name ILIKE $1`;
@@ -574,7 +574,7 @@ router.get('/:branchName/activePackages', authenticate, checkRole(['superadmin',
    CFC Attendance (UNCHANGED LOGIC)
 ========================= */
 
-router.post('/CFC', async (req, res) => {
+router.post('/CFC', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
     try {
         const { userId, packageId, subscriptionId } = req.body;
 
@@ -637,17 +637,18 @@ router.post('/CFC', async (req, res) => {
    Sheraton Attendance (UPDATED)
 ========================= */
 
-router.post('/Sheraton', async (req, res) => {
+router.post('/Sheraton', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
     try {
         const { userId, packageId, subscriptionId, className } = req.body;
 
         const timeData = extractTimesFromClassName(className);
 
         const userPackageResult = await pool.query(
-            `SELECT * FROM user_subscriptions
-             WHERE user_id=$1 AND package_id=$2 AND subscription_id=$3
-             AND sessions_left > 0
-             AND end_date > CURRENT_DATE`,
+            `SELECT us.*, gp.category FROM user_subscriptions us
+             JOIN gym_packages gp ON gp.package_id = us.package_id
+             WHERE us.user_id=$1 AND us.package_id=$2 AND us.subscription_id=$3
+             AND us.sessions_left > 0
+             AND us.end_date > CURRENT_DATE`,
             [userId, packageId, subscriptionId]
         );
 
@@ -658,7 +659,12 @@ router.post('/Sheraton', async (req, res) => {
         const userResult = await pool.query('SELECT first_name FROM users WHERE id=$1', [userId]);
         const userName = userResult.rows[0]?.first_name;
 
-        if (userPackageResult.rows.length && timeData) {
+        const category = userPackageResult.rows[0]?.category;
+        if (category === 'online_plan') {
+            message = 'Online Plan Only has no gym access. No session was deducted.';
+        } else if (category === 'online_facility' && className !== 'Open Gym') {
+            message = 'This online package is for Open Gym only. No session was deducted.';
+        } else if (userPackageResult.rows.length && timeData) {
             await pool.query(
                 `UPDATE user_subscriptions
                  SET sessions_left = sessions_left - 1
@@ -693,7 +699,7 @@ router.post('/Sheraton', async (req, res) => {
 });
 
 
-router.post('/:branchName/class-attend', async (req, res) => {
+router.post('/:branchName/class-attend', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
     try {
         const { userId, ClassId } = req.body;    
         const awsResponse = await fetch(
@@ -754,7 +760,7 @@ function extractTimesFromClassName(className) {
 }
 
 
-router.post('/class-book/mark-attended', async (req, res) => {
+router.post('/class-book/mark-attended', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
     try {
         const { ClassName, ClassTime, userId, userName } = req.body;
 
@@ -818,7 +824,7 @@ router.post('/class-book/mark-attended', async (req, res) => {
 
 
 // Endpoint to cancel class booking - forwards to AWS cancel API
-router.post('/class-book/cancel', async (req, res) => {
+router.post('/class-book/cancel', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
     try {
         const cancelData = req.body;
 
@@ -1038,7 +1044,7 @@ async function cancelAttendanceAuto(userId, className, ClassTime) {
     }
 }
 
-router.post('/class-book/cancel-with-attendance', async (req, res) => {
+router.post('/class-book/cancel-with-attendance', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
     try {
         const { ClassName, ClassTime, userId, userName } = req.body;
 

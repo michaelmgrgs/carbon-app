@@ -108,7 +108,7 @@ router.get('/edit/:userId/:branchName', authenticate, checkRole(['superadmin' , 
 
 
 // User Update Route
-router.post('/update/:userId/:branchName', async (req, res) => {
+router.post('/update/:userId/:branchName', authenticate, checkRole(['superadmin', 'admin', 'sales']), async (req, res) => {
     try {
         let branchName = req.params.branchName || 'defaultBranch'; // Use a default branch if not provided
         const userId = req.params.userId;
@@ -136,7 +136,7 @@ router.post('/update/:userId/:branchName', async (req, res) => {
 });
 
 // User Delete Route
-router.delete('/delete/:userId', async (req, res) => {
+router.delete('/delete/:userId', authenticate, checkRole(['superadmin']), async (req, res) => {
     console.log('Delete Function');
     const userId = req.params.userId;
 
@@ -154,7 +154,7 @@ router.delete('/delete/:userId', async (req, res) => {
 
 
 // Delete package
-router.delete('/delete/:userId/:subscriptionId', async (req, res) => {
+router.delete('/delete/:userId/:subscriptionId', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
     try {
         const userId = req.params.userId;
         const subscriptionId = req.params.subscriptionId;

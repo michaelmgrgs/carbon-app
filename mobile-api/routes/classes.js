@@ -3,6 +3,7 @@ const router = express.Router();
 const moment = require('moment');
 const pool = require('../../db');
 const { authenticateMobile } = require('../middleware/mobileAuth');
+const { usableSubscriptions, pickSubscription, CLASS_CATEGORIES } = require('../services/packageRules');
 const { decorateClasses } = require('../services/content');
 
 const CANCEL_CUTOFF_HOURS = 2; // refund only if cancelled this many hours before class start
@@ -101,7 +102,8 @@ router.get('/', authenticateMobile, async (req, res) => {
 });
 
 // POST /api/mobile/classes/:classId/book
-// Body: { classDate: 'YYYY-MM-DD' }
+// Body: { classDate: 'YYYY-MM-DD', canChoose?, subscriptionId? }
+// canChoose: this app version can ask the member which package to use.
 router.post('/:classId/book', authenticateMobile, async (req, res) => {
   const { classId } = req.params;
   const { classDate } = req.body;
@@ -142,21 +144,28 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
       }
     }
 
-    // Find an active subscription with sessions left at this branch
-    const subResult = await client.query(
-      `SELECT subscription_id, sessions_left FROM user_subscriptions
-       WHERE user_id = $1 AND branch_name = $2 AND sessions_left > 0 AND end_date >= CURRENT_DATE
-       ORDER BY end_date ASC LIMIT 1 FOR UPDATE`,
-      [req.mobileUser.id, cls.branch_name]
-    );
-    if (subResult.rows.length === 0) {
+    // Only class packages can book classes: PT and online packages are never used here.
+    // With more than one, the member chooses which to use.
+    const subs = await usableSubscriptions(client, {
+      userId: req.mobileUser.id, branchName: cls.branch_name, categories: CLASS_CATEGORIES, onDate: classDate,
+    });
+    const picked = pickSubscription(subs, req.body);
+    if (picked.choose) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: 'You have more than one package. Choose which one to use.',
+        code: 'CHOOSE_PACKAGE',
+        packages: picked.choose,
+      });
+    }
+    if (picked.none) {
       await client.query('ROLLBACK');
       return res.status(403).json({
-        error: `You don't have an active package with sessions left for ${cls.branch_name}.`,
+        error: `You don't have an active class package with sessions left for ${cls.branch_name}. Personal Training and online packages can't be used to book classes.`,
         code: 'NO_ACTIVE_PACKAGE',
       });
     }
-    const sub = subResult.rows[0];
+    const { sub } = picked;
 
     await client.query('UPDATE user_subscriptions SET sessions_left = sessions_left - 1 WHERE subscription_id = $1', [
       sub.subscription_id,
@@ -164,14 +173,24 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
 
     const bookingResult = await client.query(
       `INSERT INTO class_bookings (user_id, class_id, subscription_id, class_date, status)
-       VALUES ($1, $2, $3, $4, 'booked') RETURNING id`,
+       VALUES ($1, $2, $3, $4, 'booked')
+       -- booking again after cancelling the same class
+       ON CONFLICT (user_id, class_id, class_date) DO UPDATE
+         SET status = 'booked', subscription_id = EXCLUDED.subscription_id, booked_at = NOW(), cancelled_at = NULL
+         WHERE class_bookings.status = 'cancelled'
+       RETURNING id`,
       [req.mobileUser.id, classId, sub.subscription_id, classDate]
     );
+    if (bookingResult.rows.length === 0) {
+      await client.query('ROLLBACK'); // also puts the session back
+      return res.status(409).json({ error: 'You already booked this class', code: 'ALREADY_BOOKED' });
+    }
 
     await client.query('COMMIT');
     res.status(201).json({
       bookingId: bookingResult.rows[0].id,
       sessionsLeft: sub.sessions_left - 1,
+      packageName: sub.name,
       message: `Booked! ${cls.class_name} on ${classDate}.`,
     });
   } catch (err) {

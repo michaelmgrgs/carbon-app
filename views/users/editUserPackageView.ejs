@@ -46,6 +46,9 @@
                                             <option value="Cash" <%= package.payment_method === 'Cash' ? 'selected' : '' %>>Cash</option>
                                             <option value="Visa" <%= package.payment_method === 'Visa' ? 'selected' : '' %>>Visa</option>
                                             <option value="Instapay" <%= package.payment_method === 'Instapay' ? 'selected' : '' %>>Instapay</option>
+                                            <% if (package.payment_method && !['Cash', 'Visa', 'Instapay'].includes(package.payment_method)) { %>
+                                                <option value="<%= package.payment_method %>" selected><%= package.payment_method %></option>
+                                            <% } %>
                                         </select>
                                     </td>
                                     <td>

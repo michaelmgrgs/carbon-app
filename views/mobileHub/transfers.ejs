@@ -39,6 +39,7 @@
     <p class="subtitle">
       Members can send sessions to another member in the app from any session package marked <strong>Shareable</strong> (tick it when you create or edit a package). They enter the other member's ID and name, and both must match. Transferred sessions keep the
       original bundle's branch and expiry date, and show as payment method <strong>Transfer</strong>, which Finance does not count as a sale.
+      Each bundle can be shared with up to <strong><%= maxRecipients %> other people</strong> (5 including the buyer), and received sessions can't be passed on.
     </p>
 
     <% if (saved) { %><div class="banner">✓ Settings saved.</div><% } %>
@@ -48,12 +49,33 @@
     <form class="box" method="POST" action="/admin-tools/transfers/settings">
       <label><input type="checkbox" name="enabled" <%= settings.enabled ? 'checked' : '' %>> Allow members to transfer sessions</label>
       <label>Monthly limit per member: <input type="number" name="monthlyLimit" min="0" value="<%= settings.monthlyLimit || 0 %>"> sessions</label>
-      <p class="hint">0 = no limit. Use a limit if someone seems to be reselling sessions (see “Top senders” below).</p>
+      <p class="hint">0 = no limit. Use a limit if someone seems to be reselling sessions (see “Possible resellers” below).</p>
       <button type="submit">Save</button>
     </form>
 
     <% const fmt = (d) => d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; %>
     <% const day = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; %>
+
+    <h2>⚠️ Possible resellers (last <%= resellerDays %> days)</h2>
+    <p class="hint" style="margin-top:0;">Members who keep buying bundles and passing the sessions on. This is a signal, not proof: families and friends share too. "Never bought" = people who got sessions but never bought a package themselves, which is the strongest sign.</p>
+    <div class="table-wrap">
+      <% if (resellers.length) { %>
+        <table>
+          <thead><tr><th>Member</th><th>Level</th><th>Bundles bought</th><th>Bundles shared</th><th>Sessions given away</th><th>Different people</th><th>Never bought</th></tr></thead>
+          <tbody>
+            <% resellers.forEach(function (r) { %>
+              <tr>
+                <td><%= r.name %> <span class="muted">#<%= r.user_id %></span><div class="muted"><%= r.phone_number %></div></td>
+                <td><span class="pill" style="<%= r.level === 'high' ? 'color:#ff8a84;background:#D6362F33' : 'color:#F2A93B;background:#F2A93B22' %>"><%= r.level === 'high' ? 'Likely' : 'Watch' %></span></td>
+                <td><%= r.bundles_bought %></td><td><%= r.bundles_shared %></td>
+                <td><%= r.sessions_sent %> of <%= r.sessions_in_shared_bundles %> <span class="muted">(<%= r.sentPct %>%)</span></td>
+                <td><%= r.people %></td><td><%= r.people_never_bought %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } else { %><div class="empty">Nobody looks like a reseller right now.</div><% } %>
+    </div>
 
     <h2>Top senders this month</h2>
     <div class="table-wrap">

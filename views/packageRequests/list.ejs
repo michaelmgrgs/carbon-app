@@ -38,6 +38,9 @@
     <% if (success === 'declined') { %><div class="banner" style="border-color:#E8483D33;color:#E8483D;">Declined.</div><% } %>
     <% if (success === 'already_handled') { %><div class="banner" style="border-color:#E8B33933;color:#E8B339;">That request was already handled.</div><% } %>
 
+    <% if (success === 'ended') { %><div class="banner" style="border-color:#E8B33933;color:#E8B339;">Not approved: that package is no longer sold. Decline it and ask the member to choose a current package.</div><% } %>
+    <% if (success === 'payment_method') { %><div class="banner" style="border-color:#E8B33933;color:#E8B339;">Choose how the member paid, then approve.</div><% } %>
+
     <div class="tabs">
       <a href="/package-requests?status=pending" class="tab <%= status === 'pending' ? 'active' : '' %>">Pending (<%= counts.pending %>)</a>
       <a href="/package-requests?status=approved" class="tab <%= status === 'approved' ? 'active' : '' %>">Approved (<%= counts.approved %>)</a>
@@ -55,14 +58,22 @@
           <% if (status === 'declined') { %><span class="badge badge-declined">Declined</span><% } %>
         </div>
         <div class="meta"><%= r.branch_name %> · <%= r.phone_number %> · requested <%= new Date(r.created_at).toLocaleDateString() %></div>
+        <% if (r.partner_user_id) { %><div class="meta">Second person: <%= r.partner_first_name %> <%= r.partner_last_name %> (ID <%= r.partner_user_id %>)</div><% } %>
         <% if (r.note) { %><div class="note">"<%= r.note %>"</div><% } %>
 
         <% if (status === 'pending') { %>
+          <% if (!r.on_sale) { %><div class="meta" style="color:#E8B339;">This package is no longer sold, so it can't be approved.</div><% } %>
           <div class="actions">
+            <% if (r.on_sale) { %>
             <form method="POST" action="/package-requests/<%= r.id %>/approve" style="flex:1;">
+              <select name="paymentMethod" required style="width:100%;margin-bottom:8px;background:#141514;color:#fff;border:1px solid #2E302F;border-radius:8px;padding:9px 10px;font-size:14px;">
+                <option value="">How did they pay?</option>
+                <% paymentMethods.forEach(function(m) { %><option value="<%= m %>"><%= m %></option><% }); %>
+              </select>
               <button type="submit" class="btn btn-approve" style="width:100%;">Approve & Activate</button>
             </form>
-            <form method="POST" action="/package-requests/<%= r.id %>/decline" style="flex:1;">
+            <% } %>
+            <form method="POST" action="/package-requests/<%= r.id %>/decline" style="flex:1;align-self:flex-end;">
               <button type="submit" class="btn btn-decline" style="width:100%;">Decline</button>
             </form>
           </div>

@@ -1,5 +1,6 @@
 const pool = require('../../db');
 const { sendPushToUser } = require('./pushNotifications');
+const { isSaleSql } = require('./packageRules');
 
 /**
  * Session transfers between members.
@@ -12,6 +13,9 @@ const { sendPushToUser } = require('./pushNotifications');
  * the same package, branch and expiry date as the sender's bundle. Finance and the
  * dashboard leave 'Transfer' rows out, so the bundle is only counted as sold once.
  * Every transfer is logged in session_transfers, and staff can undo it.
+ *
+ * A bundle can be shared with at most MAX_RECIPIENTS different people, and
+ * possibleResellers() flags members who look like they sell sessions on.
  */
 
 const ready = (async () => {
@@ -50,7 +54,21 @@ const ready = (async () => {
 const TRANSFERABLE_SQL = `
   gp.package_type = 'session'
   AND gp.transferable = true
-  AND LOWER(COALESCE(us.payment_method, '')) <> 'transfer'`;
+  AND ${isSaleSql('us')}`;
+
+// Each bundle can be used by 5 people: the buyer and 4 others.
+const MAX_RECIPIENTS = 4;
+
+// People holding (or who already used) sessions from this bundle. A transfer that was
+// fully undone doesn't count.
+const RECEIVED_SQL = '(t.sessions - COALESCE(t.reversed_sessions, 0)) > 0';
+async function recipientsOf(subscriptionId, db = pool) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT t.to_user_id FROM session_transfers t WHERE t.from_subscription_id = $1 AND ${RECEIVED_SQL}`,
+    [subscriptionId]
+  );
+  return rows.map((r) => r.to_user_id);
+}
 
 class TransferError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -95,7 +113,9 @@ async function sentThisMonth(userId, db = pool) {
 async function eligibleBundles(userId) {
   await ready;
   const { rows } = await pool.query(
-    `SELECT us.subscription_id, us.branch_name, us.sessions_left, us.end_date, gp.name
+    `SELECT us.subscription_id, us.branch_name, us.sessions_left, us.end_date, gp.name,
+            (SELECT COUNT(DISTINCT t.to_user_id)::int FROM session_transfers t
+             WHERE t.from_subscription_id = us.subscription_id AND ${RECEIVED_SQL}) AS people_shared_with
      FROM user_subscriptions us
      JOIN gym_packages gp ON gp.package_id = us.package_id
      WHERE us.user_id = $1 AND us.sessions_left > 0 AND us.end_date >= CURRENT_DATE AND ${TRANSFERABLE_SQL}
@@ -163,6 +183,12 @@ async function createTransfer(sender, { subscriptionId, memberId, name, sessions
     if (!sub) throw new TransferError('This bundle can’t be transferred.', 404);
     if (sub.sessions_left < n) {
       throw new TransferError(`You only have ${sub.sessions_left} session${sub.sessions_left === 1 ? '' : 's'} left in this bundle.`);
+    }
+
+    // Sending more to someone who already has sessions from this bundle is always fine.
+    const people = await recipientsOf(sub.subscription_id, client);
+    if (!people.includes(recipient.id) && people.length >= MAX_RECIPIENTS) {
+      throw new TransferError(`Each bundle can be shared with up to ${MAX_RECIPIENTS} other people, and you've reached that limit. You can still send more sessions to the same people.`);
     }
 
     if (settings.monthlyLimit) {
@@ -272,6 +298,57 @@ async function topSendersThisMonth() {
   return rows;
 }
 
+// Members who may be selling sessions on: they keep buying bundles and passing them to
+// other people. Looks at bundles bought in the last RESELLER_DAYS days.
+//   high:  shared 2+ bundles, and either gave them to 5+ different people or gave away
+//          70%+ of the sessions;
+//   watch: shared 2+ bundles, or filled the 4 places of one, or gave away 70%+ of a big one.
+const RESELLER_DAYS = 180;
+async function possibleResellers() {
+  await ready;
+  const { rows } = await pool.query(
+    `WITH bundles AS (
+       SELECT us.subscription_id, us.user_id, us.start_date, gp.session_count
+       FROM user_subscriptions us
+       JOIN gym_packages gp ON gp.package_id = us.package_id
+       WHERE ${TRANSFERABLE_SQL} AND us.start_date >= CURRENT_DATE - $1::int
+     ), sent AS (
+       SELECT t.from_user_id, t.from_subscription_id, t.to_user_id,
+              SUM(t.sessions - COALESCE(t.reversed_sessions, 0))::int AS n
+       FROM session_transfers t JOIN bundles b ON b.subscription_id = t.from_subscription_id
+       WHERE ${RECEIVED_SQL}
+       GROUP BY 1, 2, 3
+     ), per_bundle AS (
+       SELECT s.from_subscription_id, SUM(s.n)::int AS n, COUNT(*)::int AS people FROM sent s GROUP BY 1
+     )
+     SELECT u.id AS user_id, u.first_name || ' ' || u.last_name AS name, u.phone_number,
+            (SELECT COUNT(*)::int FROM bundles b WHERE b.user_id = u.id) AS bundles_bought,
+            COUNT(*)::int AS bundles_shared,
+            SUM(pb.n)::int AS sessions_sent,
+            SUM(b.session_count)::int AS sessions_in_shared_bundles,
+            MAX(pb.people)::int AS most_people_on_one,
+            (SELECT COUNT(DISTINCT s.to_user_id)::int FROM sent s WHERE s.from_user_id = u.id) AS people,
+            -- recipients who never bought a package themselves
+            (SELECT COUNT(DISTINCT s.to_user_id)::int FROM sent s WHERE s.from_user_id = u.id
+               AND NOT EXISTS (SELECT 1 FROM user_subscriptions us WHERE us.user_id = s.to_user_id AND ${isSaleSql('us')})) AS people_never_bought
+     FROM per_bundle pb
+     JOIN bundles b ON b.subscription_id = pb.from_subscription_id
+     JOIN users u ON u.id = b.user_id
+     GROUP BY u.id, u.first_name, u.last_name, u.phone_number`,
+    [RESELLER_DAYS]
+  );
+  return rows
+    .map((r) => {
+      const sentPct = Math.round((r.sessions_sent / Math.max(r.sessions_in_shared_bundles, 1)) * 100);
+      const high = r.bundles_shared >= 2 && (r.people >= 5 || sentPct >= 70);
+      const watch = r.bundles_shared >= 2 || r.most_people_on_one >= MAX_RECIPIENTS
+        || (sentPct >= 70 && r.sessions_in_shared_bundles >= 50);
+      return { ...r, sentPct, level: high ? 'high' : watch ? 'watch' : null };
+    })
+    .filter((r) => r.level)
+    .sort((a, b) => (a.level === b.level ? b.sessions_sent - a.sessions_sent : a.level === 'high' ? -1 : 1));
+}
+
 // Undo: give back whatever the recipient hasn't used yet. Used sessions stay used.
 async function reverseTransfer(id) {
   await ready;
@@ -308,5 +385,5 @@ async function reverseTransfer(id) {
 
 module.exports = {
   ready, TransferError, getSettings, saveSettings, sentThisMonth, eligibleBundles, checkRecipient, createTransfer,
-  historyFor, recentTransfers, topSendersThisMonth, reverseTransfer,
+  MAX_RECIPIENTS, RESELLER_DAYS, possibleResellers, historyFor, recentTransfers, topSendersThisMonth, reverseTransfer,
 };

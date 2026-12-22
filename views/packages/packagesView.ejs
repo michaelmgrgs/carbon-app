@@ -17,15 +17,25 @@
                         <% }); %>
                     </select>
 
+                    <label for="statusFilter">Show:</label>
+                    <select id="statusFilter" onchange="filterPackages()">
+                        <option value="current">On sale + upcoming</option>
+                        <option value="ended">Ended</option>
+                        <option value="all">All</option>
+                    </select>
+                    <% if (error === 'has_history') { %><p style="padding:10px 12px;border-radius:8px;background:#D6362F22;border:1px solid #D6362F66;">Not deleted: members bought this package, so it must stay. To stop selling it, set its End Date.</p><% } %>
+
                     <ul id="packagesList">
                         <!-- List items will be dynamically added/removed based on filter -->
                         <% packages.sort((a, b) => a.package_id - b.package_id).forEach(package => { %>
-                            <li class="<%= package.branch_name %>">
+                            <li class="<%= package.branch_name %>" data-status="<%= package.status %>">
                                 <div class="package-item">
-                                    <span><%= package.name %> - <%= package.price %><% if (package.transferable) { %> <small style="color:#3BB273; font-weight:700; margin-left:6px;">🔁 Shareable</small><% } %></span>
+                                    <span><%= package.name %> - <%= package.price %><% if (package.transferable) { %> <small style="color:#3BB273; font-weight:700; margin-left:6px;">🔁 Shareable</small><% } %>
+                                        <br><small style="opacity:.75;"><%= (categories[package.category] || {}).label %><% if (package.people > 1) { %> · 2 people<% } %> ·
+                                        <% if (package.status === 'ended') { %>Ended<% if (package.last_day) { %> (last day <%= package.last_day %>)<% } %><% } else if (package.status === 'upcoming') { %><strong style="color:#F2A93B;">Starts <%= package.starts %></strong><% } else { %><strong style="color:#3BB273;">On sale</strong><% if (package.last_day) { %> until <%= package.last_day %><% } %><% } %></small></span>
                                     <div>
                                         <a href="/packages/edit/<%= package.package_id %>/<%= branchName %>?branch=<%= branchName %>">Edit</a>
-                                        <form action="/packages/delete/<%= package.package_id %>/<%= branchName %>?branch=<%= branchName %>" method="post" style="display:inline;">
+                                        <form action="/packages/delete/<%= package.package_id %>/<%= branchName %>?branch=<%= branchName %>" method="post" style="display:inline;" onsubmit="return confirm('Delete this package?');">
                                             <button type="submit">Delete</button>
                                         </form>
                                     </div>
@@ -44,13 +54,17 @@
     
             for (var i = 0; i < packages.length; i++) {
                 var packageBranch = packages[i].classList[0]; // Assuming the branch name is the first class
-                if (selectedBranch === 'all' || selectedBranch === packageBranch) {
+                var status = packages[i].dataset.status;
+                var show = document.getElementById('statusFilter').value;
+                var statusOk = show === 'all' || (show === 'ended') === (status === 'ended');
+                if (statusOk && (selectedBranch === 'all' || selectedBranch === packageBranch)) {
                     packages[i].style.display = 'block';
                 } else {
                     packages[i].style.display = 'none';
                 }
             }
         }
+        filterPackages();
     </script>
 </body>
 </html>

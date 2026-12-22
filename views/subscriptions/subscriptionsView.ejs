@@ -20,12 +20,24 @@
                     <div>
                         <label for="packageId">Selected Package:</label>
                         <select id="selectedPackage" name="packageId" required>
-                            <% branchPackages.forEach(package => { %>
-                                <option value="<%= package.package_id %>" data-validity="<%= package.validity_period %>" data-sessions_count="<%= package.session_count %>" data-price="<%= package.price %>">
+                            <% let lastGroup = null; branchPackages.forEach(package => { %>
+                                <% if (package.category !== lastGroup) { %>
+                                    <% if (lastGroup) { %></optgroup><% } %>
+                                    <optgroup label="<%= categories[package.category] ? categories[package.category].section : 'Packages' %>">
+                                    <% lastGroup = package.category; %>
+                                <% } %>
+                                <option value="<%= package.package_id %>" data-people="<%= package.people %>" data-last_start="<%= package.last_start || '' %>" data-validity="<%= package.validity_period %>" data-sessions_count="<%= package.session_count %>" data-price="<%= package.price %>">
                                     <%= package.name %> - <%= package.price %> EGP
                                 </option>
-                            <% }); %>
+                            <% }); if (lastGroup) { %></optgroup><% } %>
                         </select>
+                    </div>
+
+                    <!-- Duo packages: the second person gets their own sessions -->
+                    <div id="partnerRow" style="display:none;">
+                        <label for="partnerId">Second person (Member ID):</label>
+                        <input type="number" id="partnerId" name="partnerUserId" min="1" autocomplete="off">
+                        <p id="partnerName" style="margin:6px 0 0;"></p>
                     </div>
                     
                     <!-- Add a discount field -->
@@ -64,7 +76,7 @@
                             
                     <button type="submit">Subscribe</button>
                 </form>
-                <% if (typeof successMessage !== 'undefined' || typeof errorMessage !== 'undefined') { %>
+                <% if ((typeof successMessage !== 'undefined' && successMessage) || (typeof errorMessage !== 'undefined' && errorMessage)) { %>
                     <div id="message-container" class="<%= successMessage ? 'success' : 'error' %>">
                         <p class="message"><%= successMessage || errorMessage %></p>
                     </div>
@@ -72,7 +84,7 @@
                         // Remove the message container after 3 seconds
                         setTimeout(() => {
                             document.getElementById('message-container').style.display = 'none';
-                        }, 2000);
+                        }, <%= successMessage ? 2000 : 10000 %>);
                     </script>
                 <% } %>        
             </div>
@@ -90,12 +102,27 @@
             const usernameInput = $('#username');
             const selectedUserIdInput = $('#selectedUserId');
 
+            let allMembers = [];
+            function updatePartner() {
+                const people = Number($('#selectedPackage option:selected').data('people')) || 1;
+                $('#partnerRow').toggle(people > 1);
+                $('#partnerId').prop('required', people > 1);
+                if (people <= 1) { $('#partnerId').val(''); }
+                const id = $('#partnerId').val();
+                const m = allMembers.find(u => String(u.id) === String(id));
+                $('#partnerName').text(!id ? '' : m ? `✓ ${m.first_name} ${m.last_name}` : 'No member with this ID');
+            }
+            $('#selectedPackage').on('change', updatePartner);
+            $('#partnerId').on('input', updatePartner);
+            updatePartner();
+
             // Load all users on page load
             $.ajax({
                 url: '/subscriptions/<%= branchName %>/allUsers',
                 method: 'GET',
                 success: function (data) {
                     if (Array.isArray(data)) {
+                        allMembers = data;
                         const userDropdown = $('#userDropdown');
                         data.forEach(user => {
                             userDropdown.append(`<li data-id="${user.id}">${user.first_name} ${user.last_name}</li>`);
@@ -181,6 +208,7 @@
 
             packageDropdown.on('change', function () {
                 // Update validity period when a different package is selected
+                limitStartDate();
                 updateValidityPeriod();
                 updateEndDate();
                 updatePackagePrice(); // Add this line
@@ -249,6 +277,13 @@
                 todayHighlight: true,
                 minDate: 0
             });
+            limitStartDate();
+
+            // A package can't start after its last day on sale.
+            function limitStartDate() {
+                const last = packageDropdown.find('option:selected').data('last_start');
+                $('.datepicker').datepicker('setEndDate', last ? moment(last, 'YYYY-MM-DD').toDate() : false);
+            }
         });
             
     </script>

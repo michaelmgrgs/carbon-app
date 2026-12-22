@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const pool = require('../../db');
 const { sendPushToUser } = require('./pushNotifications');
+const { getPackageOnSale, createSubscriptions, isOnline } = require('./packageRules');
+const { resolvePartner } = require('./duoPartner');
 
 /**
  * Online payments with Paymob (Intention API + Unified Checkout).
@@ -36,6 +38,7 @@ const ready = (async () => {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       paid_at TIMESTAMPTZ
     )`);
+  await pool.query('ALTER TABLE payments ADD COLUMN IF NOT EXISTS partner_user_id INTEGER'); // Duo packages
   await pool.query('CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id)');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(paymob_order_id)');
   await pool.query(`
@@ -118,15 +121,14 @@ function integrationIds() {
 }
 
 // ---- create a payment -------------------------------------------------------
-async function createPayment(req, userId, packageId) {
+// partner: { partnerMemberId, partnerName }, for Duo packages.
+async function createPayment(req, userId, packageId, partner) {
   await ready;
-  const pkgRes = await pool.query(
-    `SELECT package_id, name, price, branch_name FROM gym_packages
-     WHERE package_id = $1 AND (end_date IS NULL OR end_date > CURRENT_DATE)`,
-    [packageId]
-  );
-  if (!pkgRes.rows.length) throw Object.assign(new Error('This package is no longer available.'), { status: 404 });
-  const pkg = pkgRes.rows[0];
+  const pkg = await getPackageOnSale(packageId);
+  if (isOnline(pkg.category)) {
+    throw Object.assign(new Error('Online coaching can’t be paid in the app. Please send a request and our team will contact you.'), { status: 403 });
+  }
+  const partnerId = await resolvePartner(pkg, userId, partner);
   const amountCents = Math.round(Number(pkg.price) * 100);
   if (!(amountCents > 0)) throw Object.assign(new Error('This package has no price set.'), { status: 400 });
 
@@ -134,8 +136,8 @@ async function createPayment(req, userId, packageId) {
   const user = userRes.rows[0];
 
   const { rows } = await pool.query(
-    'INSERT INTO payments (user_id, package_id, amount_cents) VALUES ($1, $2, $3) RETURNING id',
-    [userId, pkg.package_id, amountCents]
+    'INSERT INTO payments (user_id, package_id, amount_cents, partner_user_id) VALUES ($1, $2, $3, $4) RETURNING id',
+    [userId, pkg.package_id, amountCents, partnerId]
   );
   const paymentId = rows[0].id;
   const base = publicBase(req);
@@ -261,21 +263,18 @@ async function applyTransaction(tx) {
       return { found: true, status: 'failed' };
     }
 
-    // Same subscription record staff create; starts on the payment date.
+    // Same subscription record staff create; starts on the payment date. Not checked for
+    // "still on sale": the member paid for it, so it is always activated.
     const pkg = (await client.query('SELECT * FROM gym_packages WHERE package_id = $1', [payment.package_id])).rows[0];
-    const user = (await client.query('SELECT first_name, last_name FROM users WHERE id = $1', [payment.user_id])).rows[0];
-    const sub = await client.query(
-      `INSERT INTO user_subscriptions (user_id, user_name, package_id, start_date, end_date, branch_name, sessions_left, payment_method, discount)
-       VALUES ($1, $2, $3, CURRENT_DATE, CURRENT_DATE + $4::int, $5, $6, 'Paymob', 0)
-       RETURNING subscription_id, end_date`,
-      [payment.user_id, `${user.first_name} ${user.last_name}`, pkg.package_id, pkg.validity_period, pkg.branch_name, pkg.session_count]
-    );
+    const { subscription, partnerId } = await createSubscriptions(client, {
+      pkg, userId: payment.user_id, partnerUserId: payment.partner_user_id, paymentMethod: 'Paymob',
+    });
     await client.query(
       "UPDATE payments SET status = 'paid', paid_at = NOW(), transaction_id = $2, method = $3, subscription_id = $4 WHERE id = $1",
-      [payment.id, tx.transactionId, tx.method, sub.rows[0].subscription_id]
+      [payment.id, tx.transactionId, tx.method, subscription.subscription_id]
     );
     await client.query('COMMIT');
-    activated = { userId: payment.user_id, pkg };
+    activated = { userId: payment.user_id, partnerId, pkg };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
@@ -289,6 +288,13 @@ async function applyTransaction(tx) {
       body: `Your ${activated.pkg.name} package is now active.`,
       data: { type: 'package_request' },
     }).catch((e) => console.error('Push error:', e));
+    if (activated.partnerId) {
+      sendPushToUser(activated.partnerId, {
+        title: 'Package activated! 🎉',
+        body: `Your ${activated.pkg.name} package is now active.`,
+        data: { type: 'package_request' },
+      }).catch((e) => console.error('Push error:', e));
+    }
   }
   return { found: true, status: 'paid' };
 }

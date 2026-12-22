@@ -146,7 +146,7 @@
                                 `);
 
                                 selectedPackageDropdown.html(activePackagesFiltered.map(package => `
-                                    <option value="${package.package_id}" data-subscription-id="${package.subscription_id}">
+                                    <option value="${package.package_id}" data-subscription-id="${package.subscription_id}" data-category="${package.category || 'class'}">
                                         ${package.branch_name} - ${package.name} (${package.sessions_left} sessions) - Expires on ${moment(package.end_date).format('DD-MM-YYYY')}
                                     </option>
                                 `).join(''));
@@ -177,6 +177,15 @@
                 const selectedPackageId = selectedPackageDropdown.val();
                 const selectedClassId = selectedClassDropdown.val();
                 const subscriptionId = subscriptionIdInput.val();
+
+                // Help pick the right package: PT for private training, class packages for classes.
+                const category = selectedPackageDropdown.find('option:selected').data('category');
+                const isPrivate = selectedClassId === 'Private Training';
+                const isOpenGym = selectedClassId === 'Open Gym';
+                if (category === 'pt' && !isPrivate && !confirm('This is a Personal Training package, but the class is not Private Training. Use a PT session anyway?')) return;
+                if ((category === 'class' || category === 'bundle') && isPrivate && !confirm('This is a class package, but you chose Private Training. Use a class session anyway?')) return;
+                if (category === 'online_plan') { setMessage('Online Plan Only has no gym access. No session was deducted.', 'error'); return; }
+                if (category === 'online_facility' && !isOpenGym) { setMessage('This online package is for Open Gym only. No session was deducted.', 'error'); return; }
 
                 // console.log('Payload:', { userId: selectedUserId, packageId: selectedPackageId, subscriptionId: subscriptionId });
                 axios.post(`/attendance/<%= branchName %>/class-attend`, {
@@ -248,7 +257,7 @@
 
         if (activePackagesFiltered.length > 0) {
             selectedPackageDropdown.innerHTML = activePackagesFiltered.map(package => `
-                <option value="${package.package_id}" data-subscription-id="${package.subscription_id}">
+                <option value="${package.package_id}" data-subscription-id="${package.subscription_id}" data-category="${package.category || 'class'}">
                     ${package.branch_name} - ${package.name} (${package.sessions_left} sessions) - Expires on ${moment(package.end_date).format('DD-MM-YYYY')}
                 </option>
             `).join('');

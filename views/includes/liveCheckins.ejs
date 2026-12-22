@@ -28,7 +28,7 @@
 
   function describe(e) {
     var who = (e.name || ('Member #' + e.userId)) + ' · ' + e.branchName;
-    if (e.status === 'checked_in') return who + ' · ' + e.sessionsLeft + ' sessions left';
+    if (e.status === 'checked_in') return who + ' · ' + (e.packageName ? e.packageName + ' · ' : '') + e.sessionsLeft + ' sessions left';
     if (e.status === 'duplicate') return who + ' · already checked in less than 30 min ago';
     return who + ' · tried to check in without sessions';
   }

@@ -9,6 +9,7 @@
             <div class="gym-packages-list">
                 <h1>Edit Gym Package</h1>
                 <div class="edit-package-container">
+                    <% if (locked) { %><p style="padding:10px 12px;border-radius:8px;background:#F2A93B22;border:1px solid #F2A93B66;">🔒 Members already bought this package, so its name, price and sessions are locked: changing them would change your old sales reports. You can change the dates and sharing. For a new price, create a new package.</p><% } %>
                     <form action="/packages/edit/<%= package.package_id %>/<%= branchName %>?branch=<%= branchName %>" method="post">
                         <label>
                             Branch Name:
@@ -20,40 +21,55 @@
 
                         <label>
                             Name:
-                            <input type="text" name="name" value="<%= package.name %>" required>
+                            <input type="text" name="name" value="<%= package.name %>" required <%= locked ? 'disabled' : '' %>>
                         </label>
 
                         <label>
                             Package Type:
-                            <select name="packageType" required>
+                            <select name="packageType" required <%= locked ? 'disabled' : '' %>>
                                 <option value="session" <%= package.package_type === 'session' ? 'selected' : '' %>>Session</option>
                                 <option value="monthly" <%= package.package_type === 'monthly' ? 'selected' : '' %>>Monthly</option>
                             </select>
                         </label>
 
+                <label>
+                    Kind of package:
+                    <select name="category" <%= locked ? 'disabled' : '' %>>
+                        <% Object.keys(categories).forEach(k => { %><option value="<%= k %>" <%= package.category === k ? 'selected' : '' %>><%= categories[k].label %></option><% }); %>
+                    </select>
+                </label>
+
+                <label>
+                    For how many people:
+                    <select name="people" <%= locked ? 'disabled' : '' %>>
+                        <option value="1">1 person</option>
+                        <option value="2" <%= package.people > 1 ? 'selected' : '' %>>2 people (Duo: each gets the full sessions)</option>
+                    </select>
+                </label>
+
                         <label>
                             Session Count:
-                            <input type="number" name="sessionCount" min="1" value="<%= package.session_count %>">
+                            <input type="number" name="sessionCount" min="0" value="<%= package.session_count %>" <%= locked ? 'disabled' : '' %>>
                         </label>
 
                         <label>
                             Validity Period (in days):
-                            <input type="number" name="validityPeriod" min="1" value="<%= package.validity_period %>">
+                            <input type="number" name="validityPeriod" min="1" value="<%= package.validity_period %>" <%= locked ? 'disabled' : '' %>>
                         </label>
 
                         <label>
                             Price:
-                            <input type="number" name="price" step="0.01" min="0" value="<%= package.price %>" required>
+                            <input type="number" name="price" step="0.01" min="0" value="<%= package.price %>" required <%= locked ? 'disabled' : '' %>>
                         </label>
 
                         <label>
                             Start Date:
-                            <input type="date" name="startDate" value="<%= package.start_date %>">
+                            <input type="date" name="startDate" value="<%= package.start_input || '' %>">
                         </label>
 
                         <label>
-                            End Date:
-                            <input type="date" name="endDate" value="<%= package.end_date %>">
+                            End Date (first day it is no longer sold):
+                            <input type="date" name="endDate" value="<%= package.end_input || '' %>">
                         </label>
                 <style>
                   .share-toggle { display:flex; align-items:center; gap:12px; cursor:pointer; margin:6px 0 14px; }

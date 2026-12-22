@@ -33,8 +33,23 @@
                 </label>
 
                 <label>
-                    Session Count:
-                    <input type="number" name="sessionCount" min="1">
+                    Kind of package:
+                    <select name="category" >
+                        <% Object.keys(categories).forEach(k => { %><option value="<%= k %>" ><%= categories[k].label %></option><% }); %>
+                    </select>
+                </label>
+
+                <label>
+                    For how many people:
+                    <select name="people" >
+                        <option value="1">1 person</option>
+                        <option value="2" >2 people (Duo: each gets the full sessions)</option>
+                    </select>
+                </label>
+
+                <label>
+                    Session Count (0 for Online: Plan Only):
+                    <input type="number" name="sessionCount" min="0">
                 </label>
 
                 <label>
@@ -48,12 +63,12 @@
                 </label>
 
                 <label>
-                    Start Date:
+                    Start Date (hidden everywhere until this day):
                     <input type="date" name="startDate">
                 </label>
 
                 <label>
-                    End Date:
+                    End Date (first day it is no longer sold):
                     <input type="date" name="endDate">
                 </label>
                 <style>
@@ -83,7 +98,7 @@
               })();
             </script>
 
-            <% if (typeof successMessage !== 'undefined' || typeof errorMessage !== 'undefined') { %>
+            <% if ((typeof successMessage !== 'undefined' && successMessage) || (typeof errorMessage !== 'undefined' && errorMessage)) { %>
                 <div id="message-container" class="<%= successMessage ? 'success' : 'error' %>">
                   <p class="message"><%= successMessage || errorMessage %></p>
                 </div>

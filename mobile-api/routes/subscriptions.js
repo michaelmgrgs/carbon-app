@@ -3,6 +3,9 @@ const router = express.Router();
 const pool = require('../../db');
 const { authenticateMobile } = require('../middleware/mobileAuth');
 const { sendPushToUser } = require('../services/pushNotifications');
+const { getPackageOnSale, PackageError } = require('../services/packageRules');
+const { resolvePartner } = require('../services/duoPartner');
+const { approveRequest } = require('../services/packageRequests');
 
 /**
  * V1 flow (no online payment):
@@ -17,15 +20,14 @@ const { sendPushToUser } = require('../services/pushNotifications');
  */
 
 // POST /api/mobile/subscriptions/request
-// Body: { packageId, note? }
+// Body: { packageId, note?, partnerMemberId?, partnerName? } (partner: Duo packages only)
 router.post('/request', authenticateMobile, async (req, res) => {
   const { packageId, note } = req.body;
   if (!packageId) return res.status(400).json({ error: 'packageId is required' });
 
   try {
-    const pkgResult = await pool.query('SELECT * FROM gym_packages WHERE package_id = $1', [packageId]);
-    if (pkgResult.rows.length === 0) return res.status(404).json({ error: 'Package not found' });
-    const pkg = pkgResult.rows[0];
+    const pkg = await getPackageOnSale(packageId);
+    const partnerId = await resolvePartner(pkg, req.mobileUser.id, req.body);
 
     const existing = await pool.query(
       `SELECT id FROM package_requests WHERE user_id = $1 AND package_id = $2 AND status = 'pending'`,
@@ -36,9 +38,9 @@ router.post('/request', authenticateMobile, async (req, res) => {
     }
 
     const result = await pool.query(
-      `INSERT INTO package_requests (user_id, package_id, branch_name, note, status)
-       VALUES ($1, $2, $3, $4, 'pending') RETURNING *`,
-      [req.mobileUser.id, pkg.package_id, pkg.branch_name, note || null]
+      `INSERT INTO package_requests (user_id, package_id, branch_name, note, status, partner_user_id)
+       VALUES ($1, $2, $3, $4, 'pending', $5) RETURNING *`,
+      [req.mobileUser.id, pkg.package_id, pkg.branch_name, note || null, partnerId]
     );
 
     res.status(201).json({
@@ -46,6 +48,7 @@ router.post('/request', authenticateMobile, async (req, res) => {
       message: `Request sent! Our team at ${pkg.branch_name} will reach out to confirm and activate your package.`,
     });
   } catch (err) {
+    if (err instanceof PackageError) return res.status(err.status).json({ error: err.message, code: err.code });
     console.error('Package request error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -129,37 +132,12 @@ router.post('/requests/:id/approve', authenticateMobile, async (req, res) => {
   if (!['admin', 'superadmin'].includes(req.mobileUser.role)) {
     return res.status(403).json({ error: 'Not authorized' });
   }
-  const moment = require('moment');
   try {
-    const reqResult = await pool.query('SELECT * FROM package_requests WHERE id = $1', [req.params.id]);
-    if (reqResult.rows.length === 0) return res.status(404).json({ error: 'Request not found' });
-    const request = reqResult.rows[0];
-    if (request.status !== 'pending') return res.status(409).json({ error: 'Request already handled' });
-
-    const pkgResult = await pool.query('SELECT * FROM gym_packages WHERE package_id = $1', [request.package_id]);
-    const pkg = pkgResult.rows[0];
-    const userResult = await pool.query('SELECT * FROM users WHERE id = $1', [request.user_id]);
-    const user = userResult.rows[0];
-
-    const startDate = moment().format('YYYY-MM-DD');
-    const endDate = moment().add(pkg.validity_period, 'days').format('YYYY-MM-DD');
-
-    await pool.query(
-      `INSERT INTO user_subscriptions (user_id, user_name, package_id, start_date, end_date, branch_name, sessions_left, payment_method, discount)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'app_manual', 0)`,
-      [user.id, `${user.first_name} ${user.last_name}`, pkg.package_id, startDate, endDate, pkg.branch_name, pkg.session_count]
-    );
-
-    await pool.query(`UPDATE package_requests SET status = 'approved' WHERE id = $1`, [request.id]);
-
-    sendPushToUser(user.id, {
-      title: 'Package activated! 🎉',
-      body: `Your ${pkg.name} package is now active.`,
-      data: { type: 'package_request' },
-    }).catch((e) => console.error('Push error:', e));
-
+    const { alreadyHandled } = await approveRequest(req.params.id, req.body && req.body.paymentMethod);
+    if (alreadyHandled) return res.status(409).json({ error: 'Request already handled' });
     res.json({ success: true });
   } catch (err) {
+    if (err instanceof PackageError) return res.status(err.status).json({ error: err.message, code: err.code });
     console.error('Approve request error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }

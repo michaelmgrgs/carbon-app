@@ -3,6 +3,7 @@ const router = express.Router();
 const multer = require('multer');
 const pool = require('../../db');
 const { authenticate, checkRole } = require('../../components/authMiddleware/authMiddleware');
+const { CAIRO_TODAY } = require('../services/packageRules');
 const { ready, saveMedia, getClassTypes, classTypeForPackage, key } = require('../services/content');
 
 const staffOnly = [authenticate, checkRole(['superadmin', 'admin'])];
@@ -17,7 +18,7 @@ async function activePackages() {
   const { rows } = await pool.query(
     `SELECT gp.package_id, gp.name, gp.branch_name, gp.price, pc.description, pc.media_id
      FROM gym_packages gp LEFT JOIN package_content pc ON pc.package_id = gp.package_id
-     WHERE gp.end_date IS NULL OR gp.end_date > CURRENT_DATE
+     WHERE gp.end_date IS NULL OR gp.end_date > ${CAIRO_TODAY} -- includes upcoming packages
      ORDER BY gp.branch_name, gp.price`
   );
   return rows;

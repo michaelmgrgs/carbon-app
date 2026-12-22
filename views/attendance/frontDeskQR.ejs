@@ -109,7 +109,7 @@
       label.textContent = LABELS[e.status] || e.status;
       text.appendChild(label);
       text.appendChild(document.createTextNode(' · ' + (e.name || 'Member #' + e.userId) +
-        (e.status === 'checked_in' ? ' · ' + e.sessionsLeft + ' left' : '')));
+        (e.status === 'checked_in' ? (e.packageName ? ' · ' + e.packageName : '') + ' · ' + e.sessionsLeft + ' left' : '')));
       li.appendChild(time); li.appendChild(text);
       document.getElementById('feed').prepend(li);
     });

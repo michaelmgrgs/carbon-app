@@ -5,6 +5,7 @@ const pool = require('../../db');
 const { authenticateMobile } = require('../middleware/mobileAuth');
 const { verifyDeskToken } = require('../services/deskQr');
 const { publishCheckin } = require('../services/checkinEvents');
+const { usableSubscriptions, pickSubscription, CHECKIN_CATEGORIES } = require('../services/packageRules');
 
 // A second scan at the same branch within this window is refused instead of
 // using another session (members often do two classes back to back, so it's short).
@@ -18,7 +19,9 @@ const cairoTime = (date) =>
   new Date(date).toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' });
 
 // POST /api/mobile/attendance/check-in
-// Body: { qrPayload }  — the raw string scanned from the branch's front-desk code
+// Body: { qrPayload, canChoose?, subscriptionId? }
+// qrPayload: the raw string scanned from the branch's front-desk code.
+// canChoose: this app version can ask the member which package to use.
 router.post('/check-in', authenticateMobile, async (req, res) => {
   const { qrPayload } = req.body;
   if (!qrPayload) return res.status(400).json({ error: 'qrPayload is required' });
@@ -41,7 +44,7 @@ router.post('/check-in', authenticateMobile, async (req, res) => {
     await client.query('SELECT pg_advisory_xact_lock($1)', [userId]);
 
     const recent = await client.query(
-      `SELECT timestamp FROM attendance
+      `SELECT timestamp, package_id FROM attendance
        WHERE user_id = $1 AND branch_name = $2
          AND timestamp > NOW() - make_interval(mins => $3)
        ORDER BY timestamp DESC LIMIT 1`,
@@ -53,8 +56,8 @@ router.post('/check-in', authenticateMobile, async (req, res) => {
         const subs = await client.query(
           `SELECT sessions_left FROM user_subscriptions
            WHERE user_id = $1 AND branch_name = $2 AND end_date >= CURRENT_DATE
-           ORDER BY end_date ASC LIMIT 1`,
-          [userId, branchName]
+           ORDER BY (package_id = $3) DESC, end_date ASC LIMIT 1`,
+          [userId, branchName, recent.rows[0].package_id]
         );
         await client.query('ROLLBACK');
         return res.json({
@@ -74,16 +77,20 @@ router.post('/check-in', authenticateMobile, async (req, res) => {
       });
     }
 
-    // Find the member's active subscription(s) for this branch, oldest expiry first
-    const subsResult = await client.query(
-      `SELECT subscription_id, package_id, sessions_left, end_date
-       FROM user_subscriptions
-       WHERE user_id = $1 AND branch_name = $2 AND sessions_left > 0 AND end_date >= CURRENT_DATE
-       ORDER BY end_date ASC LIMIT 1`,
-      [userId, branchName]
-    );
+    // Every active package except Online Plan Only, which has no gym access. With more
+    // than one, the member chooses which to use; nothing is deducted until they do.
+    const subs = await usableSubscriptions(client, { userId, branchName, categories: CHECKIN_CATEGORIES });
+    const picked = pickSubscription(subs, req.body);
+    if (picked.choose) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: 'You have more than one package. Choose which one to use.',
+        code: 'CHOOSE_PACKAGE',
+        packages: picked.choose,
+      });
+    }
 
-    if (subsResult.rows.length === 0) {
+    if (picked.none) {
       await client.query('ROLLBACK');
       publishCheckin({ status: 'no_package', userId, name, branchName });
       return res.status(403).json({
@@ -92,7 +99,7 @@ router.post('/check-in', authenticateMobile, async (req, res) => {
       });
     }
 
-    const sub = subsResult.rows[0];
+    const { sub } = picked;
     const newSessionsLeft = sub.sessions_left - 1;
 
     await client.query('UPDATE user_subscriptions SET sessions_left = $1 WHERE subscription_id = $2', [
@@ -110,6 +117,7 @@ router.post('/check-in', authenticateMobile, async (req, res) => {
       userId,
       name,
       branchName,
+      packageName: sub.name,
       sessionsLeft: newSessionsLeft,
       attendanceId: attendanceInsert.rows[0].attendance_id,
     }, client);
@@ -119,6 +127,7 @@ router.post('/check-in', authenticateMobile, async (req, res) => {
       success: true,
       message: `Checked in at ${branchName}!`,
       sessionsLeft: newSessionsLeft,
+      packageName: sub.name,
       checkedInAt: attendanceInsert.rows[0].timestamp,
     });
   } catch (err) {

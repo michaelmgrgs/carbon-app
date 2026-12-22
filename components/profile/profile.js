@@ -18,6 +18,11 @@ router.get('/view/:userId', authenticate, checkRole(['superadmin' , 'admin', 'us
     try {
         const userId = req.params.userId;
 
+        // Members can only open their own profile
+        if (req.session.user.role === 'user' && String(req.session.user.id) !== String(userId)) {
+            return res.status(403).send('Unauthorized');
+        }
+
         // Fetch user details from the database based on the user ID
         const userQuery = 'SELECT * FROM users WHERE id = $1';
         const userResult = await pool.query(userQuery, [userId]);

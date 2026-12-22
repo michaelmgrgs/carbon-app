@@ -50,10 +50,8 @@ router.get('/:userId/:branchName', authenticate, checkRole(['superadmin' , 'admi
 
 
 // Define the route for updating user subscription details
-router.post('/update/:userId/:subscriptionId/:branchName', async (req, res) => {
+router.post('/update/:userId/:subscriptionId/:branchName', authenticate, checkRole(['superadmin', 'admin', 'sales']), async (req, res) => {
     try {
-        console.log('Request Body:', req.body);
-
         let branchName = req.params.branchName || 'defaultBranch';
         const { sessions_left, start_date, end_date, payment_method } = req.body;
         const subscriptionId = req.params.subscriptionId; // Use subscriptionId from URL params
@@ -62,8 +60,6 @@ router.post('/update/:userId/:subscriptionId/:branchName', async (req, res) => {
         // Convert date format using Moment.js
         const formattedStartDate = moment(start_date, 'DD-MM-YYYY').format('YYYY-MM-DD');
         const formattedEndDate = moment(end_date, 'DD-MM-YYYY').format('YYYY-MM-DD');
-
-        console.log('Udpate Router is here!!!');
 
         // Update subscription details in the database
         const updateQuery = `

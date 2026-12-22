@@ -13,7 +13,7 @@ router.get('/config', authenticateMobile, async (req, res) => {
   }
 });
 
-// POST /api/mobile/payments   Body: { packageId }  -> { paymentId, checkoutUrl }
+// POST /api/mobile/payments   Body: { packageId, partnerMemberId?, partnerName? }  -> { paymentId, checkoutUrl }
 router.post('/', authenticateMobile, async (req, res) => {
   try {
     if (!(await paymob.paymentsEnabledFor(req.mobileUser.email))) {
@@ -21,7 +21,7 @@ router.post('/', authenticateMobile, async (req, res) => {
     }
     const packageId = parseInt(req.body.packageId, 10);
     if (!packageId) return res.status(400).json({ error: 'packageId is required' });
-    const { paymentId, checkoutUrl } = await paymob.createPayment(req, req.mobileUser.id, packageId);
+    const { paymentId, checkoutUrl } = await paymob.createPayment(req, req.mobileUser.id, packageId, req.body);
     res.status(201).json({ paymentId, checkoutUrl });
   } catch (err) {
     if (!err.status) console.error('Create payment error:', err);

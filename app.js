@@ -64,6 +64,8 @@ app.use(
     secret: 'a2f8bc47678b96d926a4df9eddf7311d01ab3e0190497d1c4c93e1bb733ffdc5', // secret key
     resave: true,
     saveUninitialized: true,
+    // Other websites can't trigger admin actions using a logged-in staff browser
+    cookie: { sameSite: 'lax' },
   })
 );
 

@@ -317,7 +317,7 @@ async function getBestSellingPackagesData(branch) {
         gym_packages gp ON us.package_id = gp.package_id
     WHERE
         $1 IN ('all', us.branch_name)
-        AND LOWER(COALESCE(us.payment_method, '')) <> 'transfer'
+        AND LOWER(COALESCE(us.payment_method, '')) NOT IN ('transfer', 'duo')
     GROUP BY
         gp.name
     ORDER BY
@@ -330,7 +330,7 @@ async function getBestSellingPackagesData(branch) {
 }
 
 // Express route for fetching best-selling packages data
-router.get('/:branch/bestSellingPackagesData', authenticate, async (req, res) => {
+router.get('/:branch/bestSellingPackagesData', authenticate, checkRole(['superadmin']), async (req, res) => {
     const branch = req.params.branch;
 
     try {
@@ -360,7 +360,7 @@ async function getTotalIncome(branch, year, month) {
         ($1 = 'all' OR us.branch_name = $1) 
         AND EXTRACT(YEAR FROM us.start_date) = $2
         AND TO_CHAR(us.start_date, 'Mon') = $3
-        AND LOWER(COALESCE(us.payment_method, '')) <> 'transfer'
+        AND LOWER(COALESCE(us.payment_method, '')) NOT IN ('transfer', 'duo')
     GROUP BY
         TO_CHAR(us.start_date, 'Mon'), EXTRACT(YEAR FROM us.start_date), us.branch_name
     ORDER BY
@@ -373,7 +373,7 @@ async function getTotalIncome(branch, year, month) {
 }
 
 // Express route for fetching total income for all branches
-router.get('/:branch/totalIncome', authenticate, async (req, res) => {
+router.get('/:branch/totalIncome', authenticate, checkRole(['superadmin']), async (req, res) => {
     const branch = req.params.branch;
 
     // Get the current year dynamically
@@ -413,7 +413,7 @@ async function getAvailableYears(branch) {
 }
 
 // Express route for fetching avalible years for all branches
-router.get('/:branch/availableYears', authenticate, async (req, res) => {
+router.get('/:branch/availableYears', authenticate, checkRole(['superadmin']), async (req, res) => {
     const branch = req.params.branch;
 
     // const year = req.query.year || 'all';
@@ -439,7 +439,7 @@ async function getAvailableBranches(branch) {
 }
 
 // Express route for fetching all branches
-router.get('/:branch/availableBranches', authenticate, async (req, res) => {
+router.get('/:branch/availableBranches', authenticate, checkRole(['superadmin']), async (req, res) => {
     const branch = req.params.branch || 'all';
 
     try {
@@ -484,7 +484,7 @@ async function getAttendanceData(branch, month, year) {
 }
 
 // Express route for fetching attendance data (legacy)
-router.get('/:branch/attendanceData', authenticate, async (req, res) => {
+router.get('/:branch/attendanceData', authenticate, checkRole(['superadmin']), async (req, res) => {
     const branch = req.params.branch;
     const month = req.query.month;
     const year = req.query.year;
@@ -529,7 +529,7 @@ async function getTrafficByClass(branch, month, year) {
 }
 
 // Express route for fetching traffic by class
-router.get('/:branch/trafficByClass', authenticate, async (req, res) => {
+router.get('/:branch/trafficByClass', authenticate, checkRole(['superadmin']), async (req, res) => {
     const branch = req.params.branch;
     const month = req.query.month;
     const year = req.query.year;
@@ -573,7 +573,7 @@ async function getBusiestDays(branch, month, year) {
 }
 
 // Express route for fetching busiest days
-router.get('/:branch/busiestDays', authenticate, async (req, res) => {
+router.get('/:branch/busiestDays', authenticate, checkRole(['superadmin']), async (req, res) => {
     const branch = req.params.branch;
     const month = req.query.month;
     const year = req.query.year;
@@ -616,7 +616,7 @@ async function getBusiestTimeSlots(branch, month, year) {
 }
 
 // Express route for fetching busiest time slots
-router.get('/:branch/busiestTimeSlots', authenticate, async (req, res) => {
+router.get('/:branch/busiestTimeSlots', authenticate, checkRole(['superadmin']), async (req, res) => {
     const branch = req.params.branch;
     const month = req.query.month;
     const year = req.query.year;
@@ -725,7 +725,7 @@ async function getTrafficSummary(branch, month, year) {
 }
 
 // Express route for fetching comprehensive traffic summary
-router.get('/:branch/trafficSummary', authenticate, async (req, res) => {
+router.get('/:branch/trafficSummary', authenticate, checkRole(['superadmin']), async (req, res) => {
     const branch = req.params.branch;
     const month = req.query.month;
     const year = req.query.year;

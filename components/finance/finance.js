@@ -45,8 +45,8 @@ async function getFinanceDetailsByBranchAndMonth(branch, monthYear) {
             TO_CHAR(us.start_date, 'DD-MM-YYYY') as start_date,
             TO_CHAR(us.end_date, 'DD-MM-YYYY') as end_date,
             gp.name as package_name,
-            -- sessions transferred between members are not a sale
-            CASE WHEN LOWER(COALESCE(us.payment_method, '')) = 'transfer' THEN 0 ELSE gp.price END AS price
+            -- transferred sessions and the second person of a Duo package are not a sale
+            CASE WHEN LOWER(COALESCE(us.payment_method, '')) IN ('transfer', 'duo') THEN 0 ELSE gp.price END AS price
         FROM
             user_subscriptions us
         JOIN
@@ -90,7 +90,7 @@ async function getPaymentMethodTotals(branch, monthYear) {
             WHERE ($1 = 'all' OR us.branch_name = $1)
             AND EXTRACT(YEAR FROM us.start_date) = $2
             AND EXTRACT(MONTH FROM us.start_date) = $3
-            AND LOWER(COALESCE(us.payment_method, '')) <> 'transfer'
+            AND LOWER(COALESCE(us.payment_method, '')) NOT IN ('transfer', 'duo')
             GROUP BY LOWER(payment_method);
         `;
         const result = await pool.query(query, [branch, yearInt, monthInt]);
@@ -129,7 +129,7 @@ async function getAvailableBranches() {
 }
 
 // Express route for fetching all branches
-router.get('/:branch/availableBranches', authenticate, async (req, res) => {
+router.get('/:branch/availableBranches', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
     // note: this route used to accept :branch param — we keep same signature for compatibility
     try {
         const availableBranches = await getAvailableBranches();

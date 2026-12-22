@@ -1,34 +1,30 @@
 // authMiddleware.js
+
+// Signed in = the session holds a real user row (set by the login page).
+const isLoggedIn = (req) => Boolean(req.session && req.session.user && req.session.user.id);
+
 const authenticate = (req, res, next) => {
-    if (!req.session.user) {
+    if (isLoggedIn(req)) return next();
+
+    // Pages go to the login screen and come back afterwards. Actions (save, delete,
+    // sell...) are refused: they can't be replayed after logging in.
+    if (req.method === 'GET') {
         req.session.targetUrl = req.originalUrl;
-
-        // Check if a branch is specified in the query parameters
-        const branchName = req.query.branch || 'defaultBranch';
-
-        // Add the branch information to the session
-        req.session.user = {
-            selectedBranch: branchName,
-        };
-
         return res.redirect('/login');
     }
-    
-    next();
-  };
+    return res.status(401).send('Please log in again. <a href="/login">Log in</a>');
+};
 
 
 const checkRole = (requiredRoles) => {
     return (req, res, next) => {
-        const loggedInUser = req.session.user;
-
-        // Check if the user is logged in
-        if (!loggedInUser) {
+        if (!isLoggedIn(req)) {
             return res.status(403).send('Unauthorized');
         }
 
         // Check if the user has any of the required roles or is a superadmin
-        if (!requiredRoles.includes(loggedInUser.role) && loggedInUser.role !== 'superadmin') {
+        const { role } = req.session.user;
+        if (!requiredRoles.includes(role) && role !== 'superadmin') {
             return res.status(403).send('Unauthorized');
         }
 
@@ -36,6 +32,5 @@ const checkRole = (requiredRoles) => {
     };
 };
 
-  
-  module.exports = { authenticate, checkRole };
-  
+
+module.exports = { authenticate, checkRole };

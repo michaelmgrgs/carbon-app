@@ -95,7 +95,7 @@ async function getAvailableBranches(branch) {
 }
 
 // Express route for fetching all branches
-router.get('/:branch/availableBranches', authenticate, async (req, res) => {
+router.get('/:branch/availableBranches', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
     const branch = req.params.branch || 'all';
 
     try {

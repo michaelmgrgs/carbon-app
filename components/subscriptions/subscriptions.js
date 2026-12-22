@@ -3,18 +3,20 @@ const router = express.Router();
 const pool = require('../../db');
 const moment = require('moment');
 const { authenticate, checkRole } = require('../authMiddleware/authMiddleware');
+const rules = require('../../mobile-api/services/packageRules');
 
 
 // Common function to fetch packages based on branch
 async function getBranchPackages(branchName) {
     try {
-        const currentDate = new Date();
+        await rules.ready;
         const packagesQuery = `
-            SELECT package_id, name, price, validity_period, session_count
+            SELECT package_id, name, price, validity_period, session_count, category, people,
+                   TO_CHAR(end_date - 1, 'YYYY-MM-DD') AS last_start
             FROM gym_packages
-            WHERE branch_name = $1 AND end_date > $2
-            ORDER BY package_id`;
-        const packagesResult = await pool.query(packagesQuery, [branchName, currentDate]);
+            WHERE branch_name = $1 AND ${rules.onSaleSql()}
+            ORDER BY array_position(ARRAY['class','bundle','pt','online_facility','online_plan'], category), package_id`;
+        const packagesResult = await pool.query(packagesQuery, [branchName]);
         return packagesResult.rows;
     } catch (error) {
         console.error('Error fetching branch packages:', error);
@@ -47,7 +49,7 @@ router.get('/branch/:branchName', authenticate, checkRole(['superadmin', 'admin'
         const endDate = new Date();
         const endDateFormatted = endDate.toLocaleDateString('en-GB');
 
-        res.render(`subscriptions/subscriptionsView`, { branchName, branchPackages, endDate, validityPeriod, endDateFormatted, loggedInUser });
+        res.render(`subscriptions/subscriptionsView`, { branchName, branchPackages, endDate, validityPeriod, endDateFormatted, loggedInUser, categories: rules.CATEGORIES });
     } catch (error) {
         console.error(`Error fetching ${branchName} packages:`, error);
         res.status(500).send('Internal Server Error');
@@ -56,52 +58,48 @@ router.get('/branch/:branchName', authenticate, checkRole(['superadmin', 'admin'
 
 
 // Handler for submitting the subscription form
-router.post('/branch/:branchName', async (req, res) => {
-    try {
-        const branchName = req.params.branchName;
-        // Extract data from the form submission
-        const { userId, userName, packageId, startDate, paymentMethod, discount } = req.body;
-        const loggedInUser = req.session.user;
+router.post('/branch/:branchName', authenticate, checkRole(['superadmin', 'admin', 'sales']), async (req, res) => {
+    const branchName = req.params.branchName;
+    const loggedInUser = req.session.user;
 
-        // Fetch packages from the database
+    const show = async (status, messages) => {
         const branchPackages = await getBranchPackages(branchName);
+        if (!branchPackages.length) return res.status(404).send(messages.errorMessage || 'No packages found for the branch');
+        res.status(status).render('subscriptions/subscriptionsView', {
+            branchName, branchPackages, loggedInUser, categories: rules.CATEGORIES,
+            successMessage: null, errorMessage: null, ...messages,
+        });
+    };
 
-        const successMessage = 'Package assigned successfully!';
+    const client = await pool.connect();
+    try {
+        const { userId, packageId, startDate, paymentMethod, discount, partnerUserId } = req.body;
 
-        // Format the start date for the database using moment.js
-        const startDateForDB = moment(startDate, 'DD-MM-YYYY').format('YYYY-MM-DD');
+        const start = moment(startDate, 'DD-MM-YYYY', true);
+        if (!start.isValid()) throw new rules.PackageError('Choose a start date.');
+        if (!userId) throw new rules.PackageError('Choose the member from the list.');
 
-        // Fetch the session_count and validity_period of the selected gym package
-        const packageDetailsQuery = 'SELECT session_count, validity_period, price FROM gym_packages WHERE package_id = $1';
-        const packageDetailsResult = await pool.query(packageDetailsQuery, [packageId]);
-
-        if (packageDetailsResult.rows.length > 0) {
-            const { session_count: sessionsCount, validity_period: validityPeriod, price } = packageDetailsResult.rows[0];
-
-            // Calculate the end date
-            const endDate = moment(startDateForDB).add(validityPeriod, 'days').toDate();
-
-            // Apply discount
-            const discountedPrice = price - (discount || 0);
-
-            // Insert the subscription data into the user_subscription table
-            const insertSubscriptionQuery = `
-                INSERT INTO user_subscriptions (user_id, user_name, package_id, start_date, end_date, branch_name, sessions_left, payment_method, discount)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            `;
-
-            await pool.query(insertSubscriptionQuery, [userId, userName, packageId, startDateForDB, endDate, branchName, sessionsCount, paymentMethod, discount || 0]);
-
-            // Render the view and pass endDate as a local variable
-            res.render(`subscriptions/subscriptionsView`, { branchName, branchPackages, endDate, validityPeriod, successMessage, loggedInUser });
-        } else {
-            console.error('Invalid Package ID:', packageId);
-            res.status(400).send('Invalid Package ID');
+        await client.query('BEGIN');
+        const pkg = await rules.getPackageOnSale(packageId, client);
+        if (pkg.branch_name !== branchName) throw new rules.PackageError('This package belongs to another branch.');
+        // A package can't start after it stops being sold (no January starts at 2026 prices).
+        if (pkg.end_date && !start.isBefore(moment(pkg.end_date), 'day')) {
+            const last = moment(pkg.end_date).subtract(1, 'day').format('DD-MM-YYYY');
+            throw new rules.PackageError(`"${pkg.name}" must start on or before ${last}. Not saved.`);
         }
+
+        await rules.createSubscriptions(client, {
+            pkg, userId, partnerUserId, startDate: start.format('YYYY-MM-DD'), paymentMethod, discount: discount || 0,
+        });
+        await client.query('COMMIT');
+        await show(200, { successMessage: 'Package assigned successfully!' });
     } catch (error) {
-        console.error(`Error handling ${req.params.branchName} subscription form submission:`, error);
-        const errorMessage = 'An error occurred while assigning the package.';
-        res.render('yourPage', { errorMessage });
+        await client.query('ROLLBACK').catch(() => {});
+        if (error instanceof rules.PackageError) return show(error.status, { errorMessage: error.message });
+        console.error(`Error handling ${branchName} subscription form submission:`, error);
+        res.status(500).send('An error occurred while assigning the package. Please go back and try again.');
+    } finally {
+        client.release();
     }
 });
 
