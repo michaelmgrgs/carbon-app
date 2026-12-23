@@ -650,7 +650,7 @@ router.post('/Sheraton', authenticate, checkRole(['superadmin', 'admin']), async
             ? await attendBookedClass(pool, { userId, branchName: 'Sheraton', startTime: timeData.start_time })
             : null;
         if (booked) {
-            await pool.query(
+            if (!booked.attendance_id) await pool.query(
                 `INSERT INTO attendance
                  (user_id, package_id, branch_name, class_name, class_start_time, class_end_time)
                  VALUES ($1,$2,'Sheraton',$3,$4,$5)`,

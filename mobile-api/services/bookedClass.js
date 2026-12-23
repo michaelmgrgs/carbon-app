@@ -3,8 +3,8 @@ const pool = require('../../db');
 
 /**
  * A booking is the member's check-in: it already used the session, so they don't have
- * to scan. The front desk sees who booked (bookingsForDay), and one hour after the class
- * ends the booking is saved as attendance (recordFinishedBookings) for the reports.
+ * to scan. The front desk sees who booked (bookingsForDay), and when the class starts the
+ * booking is saved as attendance (recordStartedBookings), whether or not they show up.
  *
  * A member who scans anyway, or is entered by the desk, is let in without using a
  * second session (attendBookedClass).
@@ -49,20 +49,46 @@ async function attendBookedClass(db, { userId, branchName, startTime = null }) {
                us.package_id, us.sessions_left, gp.name AS package_name`,
     [userId, branchName, startTime]
   );
-  return rows[0] || null;
+  if (rows[0]) return rows[0];
+
+  // Class already started, so the booking is saved as attendance at the class start time.
+  // The first scan or desk entry after that is the same visit: it only corrects the time
+  // of that record. attendance_id tells the caller there is nothing left to insert.
+  const late = await db.query(
+    `UPDATE attendance a SET timestamp = NOW()
+     FROM (
+       SELECT att.attendance_id, s.class_name, s.start_time, s.end_time,
+              us.package_id, us.sessions_left, gp.name AS package_name
+       FROM class_bookings b
+       JOIN classes_schedule s ON s.class_id = b.class_id
+       JOIN user_subscriptions us ON us.subscription_id = b.subscription_id
+       JOIN gym_packages gp ON gp.package_id = us.package_id
+       JOIN attendance att ON att.user_id = b.user_id AND att.branch_name = s.branch_name
+         AND att.class_start_time = s.start_time
+         AND att.timestamp = (b.class_date + s.start_time) AT TIME ZONE '${TZ}' AT TIME ZONE 'UTC'
+       WHERE b.user_id = $1 AND s.branch_name = $2 AND b.status = 'attended'
+         AND ${CAIRO_NOW} BETWEEN b.class_date + s.start_time AND b.class_date + s.end_time + ${AFTER_CLASS}
+         AND ($3::time IS NULL OR s.start_time = $3::time)
+       ORDER BY s.start_time LIMIT 1
+     ) v
+     WHERE a.attendance_id = v.attendance_id
+     RETURNING v.*, a.timestamp`,
+    [userId, branchName, startTime]
+  );
+  return late.rows[0] || null;
 }
 
 /**
- * Saves finished booked classes as attendance, dated at the class start. One statement,
+ * Saves booked classes that have started as attendance, dated at the class start. One statement,
  * and each booking changes status once, so running it twice or at the same time is safe.
  */
-async function recordFinishedBookings() {
+async function recordStartedBookings() {
   const { rowCount } = await pool.query(
     `WITH done AS (
        UPDATE class_bookings cb SET status = 'attended'
        FROM classes_schedule cs, user_subscriptions us
        WHERE cb.status = 'booked' AND cb.class_date >= '${COUNTS_FROM}'
-         AND cb.class_date + cs.end_time + ${AFTER_CLASS} < ${CAIRO_NOW}
+         AND cb.class_date + cs.start_time <= ${CAIRO_NOW}
          AND cs.class_id = cb.class_id AND us.subscription_id = cb.subscription_id
        RETURNING cb.user_id, us.package_id, cs.branch_name, ${CLASS_LABEL} AS label, cs.start_time, cs.end_time,
                  (cb.class_date + cs.start_time) AT TIME ZONE '${TZ}' AT TIME ZONE 'UTC' AS started
@@ -78,6 +104,7 @@ async function bookingsForDay(branchName, dayOffset = 0) {
   const date = cairoNow().add(dayOffset, 'days').format('YYYY-MM-DD');
   const { rows } = await pool.query(
     `SELECT cs.class_id, cs.class_name, to_char(cs.start_time, 'HH12:MI AM') AS starts, to_char(cs.end_time, 'HH12:MI AM') AS ends,
+            ($2::date + cs.end_time) < ${CAIRO_NOW} AS over,
             json_agg(json_build_object('userId', u.id, 'name', TRIM(CONCAT(u.first_name, ' ', u.last_name)), 'package', gp.name,
                                        'sessionsLeft', us.sessions_left, 'status', cb.status) ORDER BY u.first_name, u.last_name) AS members
      FROM class_bookings cb
@@ -93,4 +120,4 @@ async function bookingsForDay(branchName, dayOffset = 0) {
   return { date, classes: rows };
 }
 
-module.exports = { CAIRO_NOW, cairoNow, classStartsAt, attendBookedClass, recordFinishedBookings, bookingsForDay };
+module.exports = { CAIRO_NOW, cairoNow, classStartsAt, attendBookedClass, recordStartedBookings, bookingsForDay };

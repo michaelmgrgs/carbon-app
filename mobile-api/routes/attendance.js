@@ -81,7 +81,7 @@ router.post('/check-in', authenticateMobile, async (req, res) => {
     // Booked this class already? The booking used the session, so this scan is free.
     const booked = await attendBookedClass(client, { userId, branchName });
     if (booked) {
-      const visit = await client.query(
+      const visit = booked.attendance_id ? { rows: [booked] } : await client.query(
         `INSERT INTO attendance (user_id, package_id, branch_name, class_name, class_start_time, class_end_time, timestamp)
          VALUES ($1, $2, $3, $4, $5, $6, NOW()) RETURNING attendance_id, timestamp`,
         [userId, booked.package_id, branchName, booked.class_label, booked.start_time, booked.end_time]

@@ -115,6 +115,8 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // One booking at a time per member, so two quick taps can't book overlapping classes.
+    await client.query('SELECT pg_advisory_xact_lock($1)', [req.mobileUser.id]);
 
     const clsResult = await client.query('SELECT * FROM classes_schedule WHERE class_id = $1 FOR UPDATE', [classId]);
     if (clsResult.rows.length === 0) {
@@ -133,6 +135,23 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
     if (!classStart.isAfter(moment())) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'This class has already started or passed' });
+    }
+
+    // Nobody can be in two classes at once (back to back is fine).
+    const clash = await client.query(
+      `SELECT s.class_name, s.start_time FROM class_bookings b JOIN classes_schedule s ON s.class_id = b.class_id
+       WHERE b.user_id = $1 AND b.class_date = $2 AND b.class_id <> $3 AND b.status IN ('booked', 'attended')
+         AND s.start_time < $5::time AND s.end_time > $4::time
+       ORDER BY s.start_time LIMIT 1`,
+      [req.mobileUser.id, classDate, classId, cls.start_time, cls.end_time]
+    );
+    if (clash.rows.length > 0) {
+      await client.query('ROLLBACK');
+      const other = clash.rows[0];
+      return res.status(409).json({
+        error: `You already booked ${other.class_name} at ${classStartsAt(classDate, other.start_time).format('h:mm A')}, which is at the same time. Cancel it first to book this class. No session was used.`,
+        code: 'SAME_TIME_BOOKING',
+      });
     }
 
     // Capacity check (the class row is locked above, so two people can't take the last place)
@@ -276,7 +295,7 @@ router.post('/bookings/:bookingId/cancel', authenticateMobile, async (req, res) 
     if (booking.status !== 'booked') {
       await client.query('ROLLBACK');
       return res.status(409).json({
-        error: booking.status === 'attended' ? "You already checked in to this class, so it can't be cancelled." : 'This booking is already cancelled',
+        error: booking.status === 'attended' ? "This class already counts as attended, so it can't be cancelled." : 'This booking is already cancelled',
       });
     }
 

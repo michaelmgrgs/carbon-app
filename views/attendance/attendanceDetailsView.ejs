@@ -178,6 +178,7 @@ $(document).ready(function () {
     });
 
     /* ---------- Update Table ---------- */
+    const safe = (text) => $('<i>').text(text == null ? '' : text).html(); // names are typed by members
     function updateTable(data) {
         tableLoaded = true;
         const tbody = $('#attendanceTable tbody');
@@ -196,10 +197,10 @@ $(document).ready(function () {
             tbody.append(`
                 <tr>
                     <td>${attendance.user_id}</td>
-                    <td>${attendance.user_name}</td>
+                    <td>${safe(attendance.user_name)}</td>
                     <td>${attendance.package_name}</td>
                     <td>${attendance.branch_name}</td>
-                    <td>${attendance.class_name || '-'}</td>
+                    <td>${attendance.class_name || `No class · checked in ${attendance.timestamp.split(', ')[1]}`}</td>
                     <td>
                         <button 
                             class="btn btn-danger btn-sm delete-attendance"

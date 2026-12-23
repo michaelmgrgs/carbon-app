@@ -5,13 +5,21 @@
   .bk-head h2 { margin: 0; }
   .bk-days button { flex: none; padding: 6px 14px; margin: 0 0 0 6px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; background: transparent; color: inherit; border: 1px solid #8A8D90; width: auto; }
   .bk-days button.on { background: #D6362F; border-color: #D6362F; color: #fff; }
-  .bk-note { font-size: 13px; opacity: .7; margin: 6px 0 14px; }
-  .bk-class { margin: 0 0 16px; text-align: left; }
-  .bk-class h3 { font-size: 15px; margin: 0 0 4px; }
-  .bk-class ul { list-style: none; margin: 0; padding: 0; }
-  .bk-class li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid rgba(138,141,144,.35); font-size: 14px; }
-  .bk-class li small { display: block; opacity: .7; font-size: 12px; }
-  .bk-tag { color: #2f9e63; font-weight: 700; white-space: nowrap; }
+  .bk-note { font-size: 13px; opacity: .7; margin: 6px 0 12px; }
+  #bookedMembers #bk-search { display: block; width: 100%; height: auto; margin: 0 0 10px; padding: 9px 12px; font-size: 14px; border-radius: 8px; border: 1px solid #8A8D90; background: transparent; color: inherit; }
+  /* The list scrolls inside its own box, so the page stays the same height however many book. */
+  #bk-list { max-height: 340px; overflow-y: auto; text-align: left; font-size: 14px; }
+  .bk-class { border-top: 1px solid rgba(138,141,144,.35); }
+  .bk-class summary { display: flex; align-items: center; gap: 10px; padding: 10px 4px; font-size: 15px; font-weight: 600; cursor: pointer; list-style: none; }
+  .bk-class summary::-webkit-details-marker { display: none; }
+  .bk-class summary::before { content: '▸'; opacity: .6; }
+  .bk-class[open] summary::before { content: '▾'; }
+  .bk-class.over summary { opacity: .55; }
+  .bk-count { margin-left: auto; padding: 2px 10px; border-radius: 999px; background: rgba(47,158,99,.15); color: #2f9e63; font-size: 13px; white-space: nowrap; }
+  .bk-class ul { list-style: none; margin: 0; padding: 0 4px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 20px; }
+  .bk-class li { padding: 6px 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bk-class li small { display: block; opacity: .7; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  .bk-class li b { color: #2f9e63; }
 </style>
 <div id="bookedMembers">
   <div class="bk-head">
@@ -19,6 +27,7 @@
     <div class="bk-days"><button type="button" data-day="0" class="on">Today</button><button type="button" data-day="1">Tomorrow</button></div>
   </div>
   <p class="bk-note">Already checked in by booking: the session is deducted. No scan and no desk entry needed.</p>
+  <input type="search" id="bk-search" placeholder="Find a booked member by name or ID" autocomplete="off" aria-label="Find a booked member">
   <div id="bk-list">Loading…</div>
 </div>
 <script>
@@ -26,29 +35,48 @@
   var branch = <%- JSON.stringify(branchName).replace(/</g, '\\u003c') %>, day = 0, timer = null;
   var list = document.getElementById('bk-list');
   function el(tag, text, cls) { var n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }
+  var search = document.getElementById('bk-search'), classes = null, toggled = {};
+  // Opens the class that is on now or next; the others are one line each until clicked.
+  // Searching opens every class with a match.
+  function render() {
+    if (!classes) return;
+    var q = search.value.trim().toLowerCase().replace(/^#/, ''), scroll = list.scrollTop, shown = 0;
+    var next = classes.filter(function (c) { return !c.over; })[0];
+    list.textContent = '';
+    if (!classes.length) { list.textContent = day ? 'No bookings for tomorrow yet.' : 'No bookings today yet.'; return; }
+    classes.forEach(function (c) {
+      var members = c.members.filter(function (m) {
+        return !q || String(m.userId) === q || (m.name || '').toLowerCase().indexOf(q) !== -1;
+      });
+      if (!members.length) return;
+      shown++;
+      var key = day + ':' + c.class_id, box = el('details', null, 'bk-class' + (c.over ? ' over' : '')), head = el('summary');
+      box.open = q ? true : key in toggled ? toggled[key] : !!next && c.starts === next.starts;
+      head.appendChild(el('span', c.starts + ' – ' + c.ends + ' · ' + c.class_name));
+      head.appendChild(el('span', c.members.length + ' booked', 'bk-count'));
+      head.onclick = function () { if (!q) toggled[key] = !box.open; };
+      box.appendChild(head);
+      var ul = el('ul');
+      members.forEach(function (m) {
+        var li = el('li');
+        li.appendChild(el('b', '✓ '));
+        li.appendChild(document.createTextNode((m.name || 'Member') + ' #' + m.userId));
+        li.appendChild(el('small', (m.status === 'attended' ? 'Attended · ' : '') + m.package + ' · ' + m.sessionsLeft + ' left'));
+        li.title = li.textContent;
+        ul.appendChild(li);
+      });
+      box.appendChild(ul); list.appendChild(box);
+    });
+    if (!shown) list.textContent = 'No booking found for "' + search.value.trim() + '" ' + (day ? 'tomorrow.' : 'today.');
+    list.scrollTop = scroll;
+  }
+  search.oninput = render;
   function load() {
     var asked = day;
     fetch('/attendance/desk/' + encodeURIComponent(branch) + '/bookings?day=' + asked, { headers: { Accept: 'application/json' } })
       .then(function (r) { if (!r.ok || r.redirected) throw new Error(); return r.json(); })
-      .then(function (data) {
-        if (asked !== day) return;
-        list.textContent = '';
-        if (!data.classes.length) { list.textContent = asked ? 'No bookings for tomorrow yet.' : 'No bookings today yet.'; return; }
-        data.classes.forEach(function (c) {
-          var box = el('div', null, 'bk-class');
-          box.appendChild(el('h3', c.class_name + ' · ' + c.starts + ' – ' + c.ends + ' · ' + c.members.length + ' booked'));
-          var ul = el('ul');
-          c.members.forEach(function (m) {
-            var li = el('li'), who = el('div', (m.name || 'Member') + ' #' + m.userId);
-            who.appendChild(el('small', m.package + ' · ' + m.sessionsLeft + ' left'));
-            li.appendChild(who);
-            li.appendChild(el('span', m.status === 'attended' ? '✓ Attended' : '✓ Booked', 'bk-tag'));
-            ul.appendChild(li);
-          });
-          box.appendChild(ul); list.appendChild(box);
-        });
-      })
-      .catch(function () { list.textContent = 'Could not load the bookings. Refresh the page to try again.'; });
+      .then(function (data) { if (asked === day) { classes = data.classes; render(); } })
+      .catch(function () { if (asked === day) { classes = null; list.textContent = 'Could not load the bookings. Refresh the page to try again.'; } });
   }
   document.querySelectorAll('.bk-days button').forEach(function (b) {
     b.onclick = function () {

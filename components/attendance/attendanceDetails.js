@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../../db');
 const moment = require('moment-timezone');
-const { recordFinishedBookings } = require('../../mobile-api/services/bookedClass');
+const { recordStartedBookings } = require('../../mobile-api/services/bookedClass');
 const { authenticate, checkRole } = require('../authMiddleware/authMiddleware');
 
 
@@ -23,10 +23,10 @@ router.get('/:branchName', authenticate, checkRole(['superadmin', 'admin']),  as
 async function getAttendanceDetailsByBranchAndDate(branch, date) {
     try {
         let query = `
-            SELECT DISTINCT
+            SELECT
                 A.attendance_id,
                 A.user_id,
-                U.user_name,
+                COALESCE(NULLIF(TRIM(CONCAT(M.first_name, ' ', M.last_name)), ''), U.user_name) AS user_name,
                 A.package_id,
                 P.name AS package_name,
                 A.branch_name,
@@ -35,7 +35,12 @@ async function getAttendanceDetailsByBranchAndDate(branch, date) {
             FROM
                 attendance A
             INNER JOIN
-                user_subscriptions U ON A.user_id = U.user_id
+                users M ON A.user_id = M.id
+            -- One row per check-in: a member's older packages can hold an older name.
+            INNER JOIN LATERAL (
+                SELECT user_name FROM user_subscriptions
+                WHERE user_id = A.user_id ORDER BY subscription_id DESC LIMIT 1
+            ) U ON TRUE
             INNER JOIN
                 gym_packages P ON A.package_id = P.package_id
             WHERE
@@ -77,8 +82,8 @@ router.get('/:branch/attendanceDetails', authenticate, checkRole(['superadmin', 
     const date = req.query.date; // Retrieve date from query parameter
 
     try {
-        // Booked members don't scan: save their finished classes first so they show here.
-        await recordFinishedBookings().catch((err) => console.error('Saving booked classes failed:', err));
+        // Booked members don't scan: save their started classes first so they show here.
+        await recordStartedBookings().catch((err) => console.error('Saving booked classes failed:', err));
         const attendanceDetails = await getAttendanceDetailsByBranchAndDate(branch, date);
         res.json(attendanceDetails);
     } catch (error) {
