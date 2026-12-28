@@ -6,7 +6,7 @@ const { authenticate, checkRole } = require('../../components/authMiddleware/aut
 const { CAIRO_TODAY } = require('../services/packageRules');
 const { ready, saveMedia, getClassTypes, classTypeForPackage, key } = require('../services/content');
 
-const staffOnly = [authenticate, checkRole(['superadmin', 'admin'])];
+const superadminOnly = [authenticate, checkRole(['superadmin'])];
 // Photos arrive already resized in the browser (see views/contentAdmin/edit.ejs).
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -36,7 +36,7 @@ async function allClassTypes() {
 }
 
 // GET /content-admin — overview of every class type and package
-router.get('/', staffOnly, async (req, res) => {
+router.get('/', superadminOnly, async (req, res) => {
   try {
     await ready;
     const classTypes = await allClassTypes();
@@ -53,7 +53,7 @@ router.get('/', staffOnly, async (req, res) => {
 });
 
 // GET /content-admin/class/:name — edit one class type
-router.get('/class/:name', staffOnly, async (req, res) => {
+router.get('/class/:name', superadminOnly, async (req, res) => {
   await ready;
   const ct = (await allClassTypes()).find((c) => c.name === key(req.params.name));
   if (!ct) return res.redirect('/content-admin');
@@ -63,7 +63,7 @@ router.get('/class/:name', staffOnly, async (req, res) => {
   });
 });
 
-router.post('/class/:name', staffOnly, upload.single('photo'), async (req, res) => {
+router.post('/class/:name', superadminOnly, upload.single('photo'), async (req, res) => {
   try {
     await ready;
     const ct = (await allClassTypes()).find((c) => c.name === key(req.params.name));
@@ -84,7 +84,7 @@ router.post('/class/:name', staffOnly, upload.single('photo'), async (req, res) 
 });
 
 // GET /content-admin/package/:id — edit one package (falls back to its class type when empty)
-router.get('/package/:id', staffOnly, async (req, res) => {
+router.get('/package/:id', superadminOnly, async (req, res) => {
   await ready;
   const pkg = (await activePackages()).find((p) => String(p.package_id) === req.params.id);
   if (!pkg) return res.redirect('/content-admin');
@@ -96,7 +96,7 @@ router.get('/package/:id', staffOnly, async (req, res) => {
   });
 });
 
-router.post('/package/:id', staffOnly, upload.single('photo'), async (req, res) => {
+router.post('/package/:id', superadminOnly, upload.single('photo'), async (req, res) => {
   try {
     await ready;
     const pkg = (await activePackages()).find((p) => String(p.package_id) === req.params.id);

@@ -93,6 +93,19 @@
             </div>
         <% } %>
         
+        <%# Front desk: the only two Mobile Hub pages admins can open. %>
+        <% if (loggedInUser && loggedInUser.role === 'admin') { %>
+            <% const deskBranches = ['CFC', 'Sheraton'].includes(branchName) ? [branchName] : ['CFC', 'Sheraton']; %>
+            <div class="links">
+                <ul>
+                    <li><a href="/package-requests" class="nav-link" target="_blank"><i class="fa-solid fa-box-open"></i> Package Requests</a></li>
+                    <% deskBranches.forEach(function (deskBranch) { %>
+                        <li><a href="/attendance/desk/<%= deskBranch %>" class="nav-link" target="_blank"><i class="fa-solid fa-qrcode"></i> Check-In QR<%= deskBranches.length > 1 ? ' ' + deskBranch : '' %></a></li>
+                    <% }); %>
+                </ul>
+            </div>
+        <% } %>
+
         <% if (loggedInUser && loggedInUser.role === 'superadmin') { %>
             <div class="super-links">
                 <ul>

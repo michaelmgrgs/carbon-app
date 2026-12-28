@@ -21,7 +21,7 @@ const upload = multer({
   },
 });
 
-const staffOnly = [authenticate, checkRole(['superadmin', 'admin'])];
+const superadminOnly = [authenticate, checkRole(['superadmin'])];
 
 const MAX_PHOTOS = 10; // same as an Instagram carousel
 const uploadPhotos = upload.array('imageFiles', MAX_PHOTOS);
@@ -43,7 +43,7 @@ function uploadErrorMessage(err) {
 }
 
 // GET /news-admin — the "Post an Update" form + all posts
-router.get('/', staffOnly, async (req, res) => {
+router.get('/', superadminOnly, async (req, res) => {
   await newsColumnsReady;
   const result = await pool.query(
     'SELECT id, title, image_url, image_urls, branch_name, is_pinned, created_at FROM news ORDER BY created_at DESC LIMIT 200'
@@ -53,7 +53,7 @@ router.get('/', staffOnly, async (req, res) => {
 });
 
 // GET /news-admin/:id/edit — same form, filled in with an existing post
-router.get('/:id/edit', staffOnly, async (req, res) => {
+router.get('/:id/edit', superadminOnly, async (req, res) => {
   await newsColumnsReady;
   const result = await pool.query('SELECT * FROM news WHERE id = $1', [req.params.id]);
   if (result.rows.length === 0) return res.redirect('/news-admin?error=' + encodeURIComponent('That update no longer exists.'));
@@ -62,7 +62,7 @@ router.get('/:id/edit', staffOnly, async (req, res) => {
 });
 
 // POST /news-admin/:id — save edits. Doesn't re-send a push notification.
-router.post('/:id', staffOnly, (req, res) => {
+router.post('/:id', superadminOnly, (req, res) => {
   uploadPhotos(req, res, async (uploadErr) => {
     const editUrl = `/news-admin/${req.params.id}/edit`;
     if (uploadErr) return res.redirect(editUrl + '?error=' + encodeURIComponent(uploadErrorMessage(uploadErr)));
@@ -104,7 +104,7 @@ router.post('/:id', staffOnly, (req, res) => {
 });
 
 // POST /news-admin/:id/delete
-router.post('/:id/delete', staffOnly, async (req, res) => {
+router.post('/:id/delete', superadminOnly, async (req, res) => {
   try {
     await pool.query('DELETE FROM news WHERE id = $1', [req.params.id]);
     res.redirect('/news-admin?success=deleted');
@@ -117,7 +117,7 @@ router.post('/:id/delete', staffOnly, async (req, res) => {
 // POST /news-admin — create a news post. Accepts either an uploaded photo
 // (preferred) or a pasted image URL — whichever is provided is used;
 // an uploaded file always takes priority if both are given.
-router.post('/', staffOnly, (req, res) => {
+router.post('/', superadminOnly, (req, res) => {
   uploadPhotos(req, res, async (uploadErr) => {
     if (uploadErr) {
       return res.redirect('/news-admin?error=' + encodeURIComponent(uploadErrorMessage(uploadErr)));

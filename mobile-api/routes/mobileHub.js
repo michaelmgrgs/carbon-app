@@ -4,7 +4,9 @@ const pool = require('../../db');
 const { possibleResellers } = require('../services/transfers');
 const { authenticate, checkRole } = require('../../components/authMiddleware/authMiddleware');
 
-router.get('/', authenticate, checkRole(['superadmin', 'admin']), async (req, res) => {
+// Superadmin only. Admins (front desk) get Package Requests and the check-in QR from the
+// side menu instead; those two pages allow them in their own routes.
+router.get('/', authenticate, checkRole(['superadmin']), async (req, res) => {
   const [pendingResult, appUsersResult, newsResult, resellers] = await Promise.all([
     pool.query(`SELECT COUNT(*) FROM package_requests WHERE status = 'pending'`),
     pool.query(`SELECT COUNT(DISTINCT user_id) FROM push_tokens`),

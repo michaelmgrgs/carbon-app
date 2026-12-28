@@ -1,4 +1,4 @@
-<%# "Back to Mobile Hub" pill for the Mobile Hub's sub-pages. %>
+<%# "Back" pill for the Mobile Hub's sub-pages. Only superadmins can open the hub, so admins go Home. %>
 <style>
   .hub-back {
     display: inline-flex; align-items: center; gap: 6px; margin-bottom: 18px;
@@ -8,4 +8,8 @@
   .hub-back:hover { color: #fff; border-color: #D6362F; }
   @media print { .hub-back { display: none !important; } }
 </style>
+<% if (locals.staffRole === 'superadmin') { %>
 <a class="hub-back" href="/mobile-hub/">‹ Mobile Hub</a>
+<% } else { %>
+<a class="hub-back" href="/home">‹ Home</a>
+<% } %>

@@ -30,6 +30,7 @@ const checkRole = (requiredRoles) => {
             return res.status(403).send('Unauthorized');
         }
 
+        res.locals.staffRole = role; // lets shared views (e.g. mobileHub/backLink) adapt to the role
         next();
     };
 };

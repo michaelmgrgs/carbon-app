@@ -56,8 +56,8 @@ router.get('/:branchName', staffOnly, async (req, res) => {
   }
 });
 
-// POST /attendance/desk/:branchName/replace — invalidate the old code and issue a new one
-router.post('/:branchName/replace', staffOnly, async (req, res) => {
+// POST /attendance/desk/:branchName/replace — invalidate the old code and issue a new one (superadmin only)
+router.post('/:branchName/replace', authenticate, checkRole(['superadmin']), async (req, res) => {
   try {
     await replaceDeskCode(req.params.branchName);
     res.redirect(`/attendance/desk/${encodeURIComponent(req.params.branchName)}?replaced=1`);

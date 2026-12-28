@@ -5,7 +5,7 @@ const {
   runInactivityCheck, getRecentReminders, INACTIVE_AFTER_DAYS, REMIND_COOLDOWN_DAYS,
 } = require('../services/inactivityReminders');
 
-const staffOnly = [authenticate, checkRole(['superadmin', 'admin'])];
+const superadminOnly = [authenticate, checkRole(['superadmin'])];
 
 async function renderPage(res, justSent) {
   const recent = await getRecentReminders();
@@ -13,7 +13,7 @@ async function renderPage(res, justSent) {
 }
 
 // GET /admin-tools/inactivity — who got an inactivity reminder recently.
-router.get('/inactivity', staffOnly, async (req, res) => {
+router.get('/inactivity', superadminOnly, async (req, res) => {
   try {
     await renderPage(res, null);
   } catch (err) {
@@ -24,7 +24,7 @@ router.get('/inactivity', staffOnly, async (req, res) => {
 
 // POST /admin-tools/run-inactivity-check — runs the same check the daily 9am job
 // runs, right now. Safe to repeat: the cooldown still applies.
-router.post('/run-inactivity-check', staffOnly, async (req, res) => {
+router.post('/run-inactivity-check', superadminOnly, async (req, res) => {
   try {
     const sent = await runInactivityCheck();
     await renderPage(res, sent);
@@ -35,12 +35,12 @@ router.post('/run-inactivity-check', staffOnly, async (req, res) => {
 });
 
 // Old link (used to run the check on page load) — now just opens the page.
-router.get('/run-inactivity-check', staffOnly, (req, res) => res.redirect('/admin-tools/inactivity'));
+router.get('/run-inactivity-check', superadminOnly, (req, res) => res.redirect('/admin-tools/inactivity'));
 
 // GET/POST /admin-tools/email-test — send a test email and show the mail server's answer.
 const { sendTestEmail } = require('../services/mailer');
-router.get('/email-test', staffOnly, (req, res) => res.render('mobileHub/emailTest', { result: null, to: '' }));
-router.post('/email-test', staffOnly, async (req, res) => {
+router.get('/email-test', superadminOnly, (req, res) => res.render('mobileHub/emailTest', { result: null, to: '' }));
+router.post('/email-test', superadminOnly, async (req, res) => {
   const to = String(req.body.to || '').trim();
   const result = to ? await sendTestEmail(to) : { ok: false, step: 'input', error: 'Enter an email address.', settings: null };
   res.render('mobileHub/emailTest', { result, to });
@@ -48,7 +48,7 @@ router.post('/email-test', staffOnly, async (req, res) => {
 
 // GET/POST /admin-tools/payments — who can pay online, and every online payment.
 const paymob = require('../services/paymob');
-router.get('/payments', staffOnly, async (req, res) => {
+router.get('/payments', superadminOnly, async (req, res) => {
   try {
     res.render('mobileHub/payments', {
       settings: await paymob.getSettings(), configured: paymob.isConfigured(), diag: paymob.diagnostics(),
@@ -60,7 +60,7 @@ router.get('/payments', staffOnly, async (req, res) => {
     res.status(500).send(`Could not load payments: ${String(err && err.message).replace(/[<>&]/g, '')}`);
   }
 });
-router.post('/payments', staffOnly, async (req, res) => {
+router.post('/payments', superadminOnly, async (req, res) => {
   try {
     await paymob.saveSettings({ mode: req.body.mode, testerEmails: String(req.body.testerEmails || '').split(/[\s,]+/) });
     res.redirect('/admin-tools/payments?saved=1');
@@ -79,7 +79,7 @@ async function renderTransfers(res, extra = {}) {
     saved: null, message: null, error: null, ...extra,
   });
 }
-router.get('/transfers', staffOnly, async (req, res) => {
+router.get('/transfers', superadminOnly, async (req, res) => {
   try {
     await renderTransfers(res, { saved: req.query.saved });
   } catch (err) {
@@ -87,7 +87,7 @@ router.get('/transfers', staffOnly, async (req, res) => {
     res.status(500).send(`Could not load transfers: ${String(err && err.message).replace(/[<>&]/g, '')}`);
   }
 });
-router.post('/transfers/settings', staffOnly, async (req, res) => {
+router.post('/transfers/settings', superadminOnly, async (req, res) => {
   try {
     await transfers.saveSettings({ enabled: req.body.enabled === 'on', monthlyLimit: req.body.monthlyLimit });
     res.redirect('/admin-tools/transfers?saved=1');
@@ -96,7 +96,7 @@ router.post('/transfers/settings', staffOnly, async (req, res) => {
     res.status(500).send('Could not save settings.');
   }
 });
-router.post('/transfers/:id/undo', staffOnly, async (req, res) => {
+router.post('/transfers/:id/undo', superadminOnly, async (req, res) => {
   try {
     const r = await transfers.reverseTransfer(parseInt(req.params.id, 10));
     await renderTransfers(res, {
@@ -111,7 +111,7 @@ router.post('/transfers/:id/undo', staffOnly, async (req, res) => {
 
 // GET/POST /admin-tools/closed-accounts — accounts closed from the app, and reopening them.
 const closedAccounts = require('../services/closedAccounts');
-router.get('/closed-accounts', staffOnly, async (req, res) => {
+router.get('/closed-accounts', superadminOnly, async (req, res) => {
   try {
     res.render('mobileHub/closedAccounts', { list: await closedAccounts.listClosed(), reopened: req.query.reopened });
   } catch (err) {
@@ -119,7 +119,7 @@ router.get('/closed-accounts', staffOnly, async (req, res) => {
     res.status(500).send('Something went wrong loading closed accounts.');
   }
 });
-router.post('/closed-accounts/:userId/reopen', staffOnly, async (req, res) => {
+router.post('/closed-accounts/:userId/reopen', superadminOnly, async (req, res) => {
   try {
     await closedAccounts.reopenAccount(parseInt(req.params.userId, 10));
     res.redirect('/admin-tools/closed-accounts?reopened=1');

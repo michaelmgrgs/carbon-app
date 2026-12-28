@@ -74,10 +74,12 @@
     <div class="meta">Code created <%= new Date(updatedAt).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }) %></div>
     <div class="actions">
       <button class="print" onclick="window.print()">Print</button>
+      <% if (locals.staffRole === 'superadmin') { %>
       <form method="POST" action="/attendance/desk/<%= encodeURIComponent(branchName) %>/replace"
             onsubmit="return confirm('Replace this code? The current printed code will stop working immediately, so you will need to print the new one.');">
         <button type="submit" class="replace">Replace code</button>
       </form>
+      <% } %>
     </div>
   </div>
 
