@@ -32,7 +32,7 @@ async function reopenAccount(userId) {
 async function listClosed() {
   await ready;
   const { rows } = await pool.query(`
-    SELECT ca.user_id, ca.closed_at, u.first_name, u.last_name, u.email, u.phone_number
+    SELECT ca.user_id, ca.closed_at, u.id IS NULL AS user_deleted, u.first_name, u.last_name, u.email, u.phone_number
     FROM closed_accounts ca LEFT JOIN users u ON u.id = ca.user_id
     ORDER BY ca.closed_at DESC`);
   return rows;

@@ -32,7 +32,8 @@ router.post('/:branchName', [
   }
 
   // Extract form data
-  const { firstName, lastName, phoneNumber, email, password, dateOfBirth, gender, residentialArea } = req.body;
+  const { firstName, lastName, phoneNumber, password, dateOfBirth, gender, residentialArea } = req.body;
+  const email = String(req.body.email).trim().toLowerCase();
   const loggedInUser = req.session.user;
   const branchName = req.params.branchName || 'defaultBranch';
 
@@ -40,7 +41,7 @@ router.post('/:branchName', [
     const formattedDateOfBirth = moment(dateOfBirth, 'DD-MM-YYYY').format('YYYY-MM-DD');
 
     // Check if the user already exists with the provided email
-    const userExistsQuery = 'SELECT * FROM users WHERE email = $1';
+    const userExistsQuery = 'SELECT * FROM users WHERE LOWER(email) = $1';
     const existingUser = await pool.query(userExistsQuery, [email]);
 
     if (existingUser.rows.length > 0) {

@@ -33,6 +33,9 @@ async function issueRefreshToken(userId) {
   return token;
 }
 
+// Emails are matched without caring about capitals: the front desk saved some members'
+// emails with capital letters. An exact match wins if two accounts share an email.
+
 // POST /api/mobile/auth/login
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
@@ -41,7 +44,7 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase()]);
+    const result = await pool.query(`SELECT * FROM users WHERE LOWER(email) = $1 ORDER BY (email = $1) DESC, id`, [email.trim().toLowerCase()]);
     if (result.rows.length === 0) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
@@ -141,7 +144,7 @@ router.post('/register/start', async (req, res) => {
 
   try {
     await verificationReady;
-    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+    const existing = await pool.query(`SELECT id FROM users WHERE LOWER(email) = $1 ORDER BY (email = $1) DESC, id`, [email]);
     if (existing.rows.length > 0 && await closedAccounts.isClosed(existing.rows[0].id)) {
       return res.status(409).json({ error: closedAccounts.CLOSED_MESSAGE, code: 'ACCOUNT_CLOSED' });
     }
@@ -232,7 +235,7 @@ router.post('/register', async (req, res) => {
       });
     }
 
-    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
+    const existing = await pool.query(`SELECT id FROM users WHERE LOWER(email) = $1 ORDER BY (email = $1) DESC, id`, [email.trim().toLowerCase()]);
     if (existing.rows.length > 0) {
       return res.status(409).json({ error: 'An account with this email already exists' });
     }
@@ -248,7 +251,7 @@ router.post('/register', async (req, res) => {
     ]);
 
     const user = result.rows[0];
-    await pool.query('DELETE FROM email_verifications WHERE email = $1', [email.toLowerCase()]); // token is one-time
+    await pool.query('DELETE FROM email_verifications WHERE email = $1', [email.trim().toLowerCase()]); // token is one-time
     const accessToken = signAccessToken(user);
     const refreshToken = await issueRefreshToken(user.id);
 
@@ -269,8 +272,8 @@ router.post('/forgot-password', async (req, res) => {
 
   try {
     const userResult = await pool.query(
-      "SELECT * FROM users WHERE email = $1 AND role IN ('user', 'coach')",
-      [email.toLowerCase()]
+      `SELECT * FROM users WHERE LOWER(email) = $1 AND role IN ('user', 'coach') ORDER BY (email = $1) DESC, id`,
+      [email.trim().toLowerCase()]
     );
 
     if (userResult.rows.length > 0 && !(await closedAccounts.isClosed(userResult.rows[0].id))) {
@@ -307,7 +310,7 @@ router.post('/reset-password', async (req, res) => {
   }
 
   try {
-    const userResult = await pool.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase()]);
+    const userResult = await pool.query(`SELECT * FROM users WHERE LOWER(email) = $1 ORDER BY (email = $1) DESC, id`, [email.trim().toLowerCase()]);
     if (userResult.rows.length === 0) {
       return res.status(400).json({ error: 'Invalid or expired code' });
     }
