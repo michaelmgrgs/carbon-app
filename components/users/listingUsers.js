@@ -95,11 +95,11 @@ router.get('/edit/:userId/:branchName', authenticate, checkRole(['superadmin' , 
         const user = userResult.rows[0];
 
         // Format dates
-        user.date_of_birth = moment(user.date_of_birth).format('DD-MM-YYYY'); // Format date of birth
+        user.date_of_birth = user.date_of_birth ? moment(user.date_of_birth).format('DD-MM-YYYY') : ''; // optional in the app's sign-up
         // Add formatting for other dates if needed
 
         // Render the edit page with user details
-        res.render('users/editUserView', { user, loggedInUser, branchName });
+        res.render('users/editUserView', { user, loggedInUser, branchName, errorMessage: null });
     } catch (error) {
         console.error('Error fetching user details for edit:', error);
         res.status(500).send('Internal Server Error');
@@ -114,10 +114,37 @@ router.post('/update/:userId/:branchName', authenticate, checkRole(['superadmin'
         const userId = req.params.userId;
 
         // Retrieve updated user details from the form submission
-        const { first_name, last_name, phone_number, email, date_of_birth, gender, residential_area } = req.body;
+        const { first_name, last_name, phone_number, date_of_birth, gender, residential_area } = req.body;
+        let email = String(req.body.email || '').trim();
 
-        // Format date of birth using moment.js
-        const formattedDateOfBirth = moment(date_of_birth, 'DD-MM-YYYY').format('YYYY-MM-DD');
+        // Show the form again, with what was typed and the reason it wasn't saved
+        const showError = (errorMessage) => res.status(400).render('users/editUserView', {
+            user: { id: userId, first_name, last_name, phone_number, email, date_of_birth, gender, residential_area },
+            loggedInUser: req.session.user, branchName, errorMessage,
+        });
+
+        const current = await pool.query('SELECT email FROM users WHERE id = $1', [userId]);
+        if (current.rows.length === 0) return res.status(404).send('User not found');
+
+        // Date of birth is optional: members who sign up in the app may not have one
+        let formattedDateOfBirth = null;
+        if (String(date_of_birth || '').trim()) {
+            const parsed = moment(date_of_birth, 'DD-MM-YYYY');
+            if (!parsed.isValid()) return showError('Not saved: the date of birth is not a valid date. Use day-month-year, or leave it empty.');
+            formattedDateOfBirth = parsed.format('YYYY-MM-DD');
+        }
+
+        if (!email) return showError('Not saved: the email is empty.');
+        if (email.toLowerCase() === current.rows[0].email.toLowerCase()) {
+            email = current.rows[0].email; // not changed
+        } else {
+            email = email.toLowerCase();
+            const taken = await pool.query('SELECT id, first_name, last_name FROM users WHERE LOWER(email) = $1 AND id <> $2 LIMIT 1', [email, userId]);
+            if (taken.rows.length > 0) {
+                const other = taken.rows[0];
+                return showError(`Not saved: this email already belongs to another account, ${other.first_name.trim()} ${other.last_name.trim()} (ID ${other.id}).`);
+            }
+        }
 
         // Update user details in the database
         const updateQuery = `
@@ -125,7 +152,7 @@ router.post('/update/:userId/:branchName', authenticate, checkRole(['superadmin'
             SET first_name = $2, last_name = $3, phone_number = $4, email = $5, date_of_birth = $6, gender = $7, residential_area = $8
             WHERE id = $1
         `;
-        await pool.query(updateQuery, [userId, first_name, last_name, phone_number, email, formattedDateOfBirth, gender, residential_area]);
+        await pool.query(updateQuery, [userId, first_name, last_name, phone_number, email, formattedDateOfBirth, gender || '', residential_area]);
 
         // Redirect to the user details page after updating
         res.redirect(`/users/listing/view/${userId}/${branchName}?branch=${branchName}`);

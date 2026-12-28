@@ -8,6 +8,9 @@
         <div class="content-container">
             <div class="user-details">
                 <h1>Edit User Details</h1>
+                <% if (errorMessage) { %>
+                    <p role="alert" style="background:#fdecea;color:#b3261e;border:1px solid #b3261e;border-radius:8px;padding:12px 14px;margin-bottom:16px;"><%= errorMessage %></p>
+                <% } %>
 
                 <form action="/users/listing/update/<%= user.id %>/<%= branchName %>?branch=<%= branchName %>"  method="post">
                     <div>
@@ -39,9 +42,11 @@
 
                     <div>
                         <label>Gender:</label>
-                        <select name="gender" required>
-                            <option value="male" <%= user.gender === 'male' ? 'selected' : '' %>>Male</option>
-                            <option value="female" <%= user.gender === 'female' ? 'selected' : '' %>>Female</option>
+                        <% const savedGender = String(user.gender || '').toLowerCase(); %>
+                        <select name="gender">
+                            <% if (!savedGender) { %><option value="" selected>Not set</option><% } %>
+                            <option value="Male" <%= savedGender === 'male' ? 'selected' : '' %>>Male</option>
+                            <option value="Female" <%= savedGender === 'female' ? 'selected' : '' %>>Female</option>
                         </select>
                     </div>
 
