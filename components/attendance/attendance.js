@@ -514,6 +514,8 @@ router.get('/today-classes', authenticate, checkRole(['superadmin','admin','coac
             SELECT class_name, start_time, end_time
             FROM classes_schedule
             WHERE day_of_week = $1
+              AND (active_from IS NULL OR active_from <= (NOW() AT TIME ZONE 'Africa/Cairo')::date)
+              AND (active_until IS NULL OR active_until >= (NOW() AT TIME ZONE 'Africa/Cairo')::date)
             ORDER BY start_time
         `;
         const result = await pool.query(query, [todayDay]);

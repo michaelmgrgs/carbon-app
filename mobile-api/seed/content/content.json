@@ -8,7 +8,8 @@
     { "name": "Mobility", "photo": "mobility.jpg", "description": "Improve flexibility, restore joint mobility, and move pain-free while reducing injury risk." },
     { "name": "Gymnastics", "photo": "gymnastics.jpg", "description": "Learn pull-ups, handstands, handstand walks, and bodyweight skills with proper technique." },
     { "name": "Strength & Conditioning", "photo": "strength-conditioning.jpg", "description": "A high-energy class combining strength and cardio to help you build muscle, burn calories, and improve overall fitness." },
-    { "name": "HYROX", "photo": "hyrox.jpg", "description": "Train for the world's fitness race: running combined with functional stations like rowing, wall balls, and sled work. Build your engine, strength, and race-day confidence." }
+    { "name": "HYROX", "photo": "hyrox.jpg", "description": "Train for the world's fitness race: running combined with functional stations like rowing, wall balls, and sled work. Build your engine, strength, and race-day confidence." },
+    { "name": "Hinge & Pull / Squat & Push", "photo": "hinge-pull-squat-push.jpg", "description": "One strength program over two days. Monday is Hinge & Pull: back, glutes and hamstrings. Wednesday is Squat & Push: legs, chest and shoulders. You work on functional strength, stability, agility and muscular endurance, and learn to stay in control under tension and fatigue. This is not about lifting heavier or moving faster; it's about moving better, with purpose and control. All levels." }
   ],
   "packages": [
     { "match": "Drop In", "photo": "drop-in.jpg", "description": "One session, any class. Perfect for trying Carbon or fitting in a workout when it suits you." },

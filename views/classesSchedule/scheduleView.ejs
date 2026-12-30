@@ -21,6 +21,8 @@
                             <th>Coach(es)</th>
                             <th>Branch</th>
                             <th>Class Name</th>
+                            <th>Places</th>
+                            <th>Dates</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -32,6 +34,8 @@
                                 <td><%= c.coaches.map(co => `${co.first_name} ${co.last_name}`).join(', ') %></td>
                                 <td><%= c.branch_name %></td>
                                 <td><%= c.class_name %></td>
+                                <td><%= c.capacity || 'No limit' %></td>
+                                <td><%= [c.active_from && `From ${c.active_from}`, c.active_until && `Until ${c.active_until}`].filter(Boolean).join(' · ') || 'Every week' %></td>
                                 <td>
                                     <button class="btn btn-sm btn-info edit-class"
                                         data-id="<%= c.class_id %>"
@@ -41,6 +45,9 @@
                                         data-start="<%= c.start_time %>"
                                         data-end="<%= c.end_time %>"
                                         data-name="<%= c.class_name %>"
+                                        data-capacity="<%= c.capacity || '' %>"
+                                        data-from="<%= c.active_from || '' %>"
+                                        data-until="<%= c.active_until || '' %>"
                                     >Edit</button>
                                     <button class="btn btn-sm btn-danger delete-class"
                                         data-id="<%= c.class_id %>"
@@ -107,6 +114,20 @@
                                     <input type="time" class="form-control" name="end_time" required>
                                 </div>
                             </div>
+                            <div class="mb-3">
+                                <label class="form-label">Places (empty = no limit)</label>
+                                <input type="number" min="1" class="form-control" name="capacity">
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">First day (optional)</label>
+                                    <input type="date" class="form-control" name="active_from">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Last day (optional)</label>
+                                    <input type="date" class="form-control" name="active_until">
+                                </div>
+                            </div>
                         </form>
                     </div>
                     <div class="modal-footer">
@@ -171,6 +192,20 @@
                                     <input type="time" class="form-control" name="end_time" id="edit_end_time" required>
                                 </div>
                             </div>
+                            <div class="mb-3">
+                                <label class="form-label">Places (empty = no limit)</label>
+                                <input type="number" min="1" class="form-control" name="capacity" id="edit_capacity">
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">First day (optional)</label>
+                                    <input type="date" class="form-control" name="active_from" id="edit_active_from">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Last day (optional)</label>
+                                    <input type="date" class="form-control" name="active_until" id="edit_active_until">
+                                </div>
+                            </div>
                         </form>
                     </div>
                     <div class="modal-footer">
@@ -217,6 +252,9 @@
                     document.getElementById('edit_class_name').value = data.name;
                     document.getElementById('edit_start_time').value = data.start.slice(0,5);
                     document.getElementById('edit_end_time').value = data.end.slice(0,5);
+                    document.getElementById('edit_capacity').value = data.capacity;
+                    document.getElementById('edit_active_from').value = data.from;
+                    document.getElementById('edit_active_until').value = data.until;
 
                     // Check the boxes matching this class's current coaches
                     const currentCoachIds = JSON.parse(data.coaches).map(String);
@@ -257,7 +295,7 @@
                     if(confirm(`Delete class "${btn.dataset.name}"?`)){
                         fetch(`/classesSchedule/schedule/<%= branchName %>/${id}`,{method:'DELETE'})
                             .then(r=>r.json()).then(res=>{
-                                if(res.success){ location.reload(); } else { alert(res.message || 'Error'); }
+                                if(res.success){ if(res.message) alert(res.message); location.reload(); } else { alert(res.message || 'Error'); }
                             });
                     }
                 });

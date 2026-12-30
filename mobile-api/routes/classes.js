@@ -10,6 +10,8 @@ const { publishCheckin } = require('../services/checkinEvents');
 
 const CANCEL_CUTOFF_HOURS = 2; // refund only if cancelled this many hours before class start
 const memberName = (req) => `${req.mobileUser.firstName || ''} ${req.mobileUser.lastName || ''}`.trim();
+// A class can start or stop on a date (new schedules, Ramadan times). Dates are 'YYYY-MM-DD' text, both included.
+const runsOn = (cls, date) => (!cls.active_from || date >= cls.active_from) && (!cls.active_until || date <= cls.active_until);
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // GET /api/mobile/classes?branch=CFC&days=7
@@ -21,6 +23,7 @@ router.get('/', authenticateMobile, async (req, res) => {
   try {
     let query = `
       SELECT cs.class_id, cs.class_name, cs.branch_name, cs.day_of_week, cs.start_time, cs.end_time, cs.capacity,
+             cs.active_from::text AS active_from, cs.active_until::text AS active_until,
              COALESCE(
                json_agg(
                  json_build_object('firstName', c.first_name, 'lastName', c.last_name)
@@ -69,6 +72,7 @@ router.get('/', authenticateMobile, async (req, res) => {
     for (const cls of scheduleResult.rows) {
       for (const date of dates) {
         if (DAY_NAMES[date.day()] !== cls.day_of_week) continue;
+        if (!runsOn(cls, date.format('YYYY-MM-DD'))) continue;
 
         // Skip class instances that have already started today
         const classStart = classStartsAt(date.format('YYYY-MM-DD'), cls.start_time);
@@ -118,7 +122,7 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
     // One booking at a time per member, so two quick taps can't book overlapping classes.
     await client.query('SELECT pg_advisory_xact_lock($1)', [req.mobileUser.id]);
 
-    const clsResult = await client.query('SELECT * FROM classes_schedule WHERE class_id = $1 FOR UPDATE', [classId]);
+    const clsResult = await client.query('SELECT *, active_from::text AS active_from, active_until::text AS active_until FROM classes_schedule WHERE class_id = $1 FOR UPDATE', [classId]);
     if (clsResult.rows.length === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Class not found' });
@@ -129,6 +133,11 @@ router.post('/:classId/book', authenticateMobile, async (req, res) => {
     if (requestedDay !== cls.day_of_week) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'That date does not match this class\'s weekly schedule' });
+    }
+
+    if (!runsOn(cls, moment(classDate, 'YYYY-MM-DD').format('YYYY-MM-DD'))) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'This class is not on the schedule for that date. Refresh to see the current classes.' });
     }
 
     const classStart = classStartsAt(classDate, cls.start_time);
