@@ -3,12 +3,13 @@ const router = express.Router();
 const pool = require('../../db');
 const moment = require('moment');
 const { authenticate, checkRole } = require('../authMiddleware/authMiddleware');
+const { money, ptSales, ptByCoach } = require('./ptService');
 
 // Function to get payment records for a specific month, year, and branch
 async function getBranchMonthPayments(year, month, branchName) {
     const paymentsQuery = `
         SELECT cp.payment_id, cp.coach_id, cp.branch_name, cp.month, cp.year,
-               cp.total_hours, cp.hourly_rate, cp.total_amount, cp.payment_status,
+               cp.total_hours, cp.hourly_rate, cp.pt_amount, cp.total_amount, cp.payment_status,
                cp.payment_date, cp.notes,
                c.first_name, c.last_name
         FROM coach_payments cp
@@ -81,7 +82,19 @@ router.get('/branch/:branchName', authenticate, checkRole(['superadmin']), async
         // Fetch payment records for the selected month, year, and branch
         const payments = await getBranchMonthPayments(yearParam, monthParam, branchName);
         
+        // PT clients nobody is paid for yet, and PT changed since the last Calculate.
+        const sales = await ptSales(pool, { branchName, year: yearParam, month: monthParam });
+        const ptNow = ptByCoach(sales);
+        const ptWarnings = {
+            noCoach: sales.filter((s) => !s.coach_id).length,
+            noPercent: [...new Set(sales.filter((s) => s.coach_id && s.percent === null).map((s) => s.coach_name))],
+            changed: payments.length > 0 && (
+                payments.some((p) => p.payment_status !== 'paid' && money(p.pt_amount) !== (ptNow[p.coach_id] ? ptNow[p.coach_id].amount : 0))
+                || Object.keys(ptNow).some((id) => ptNow[id].amount > 0 && !payments.some((p) => p.coach_id === Number(id)))),
+        };
+
         res.render('coaches/paymentsView', { 
+            ptWarnings,
             coaches, 
             branches,
             payments,
@@ -114,6 +127,7 @@ router.post('/branch/:branchName/calculate', authenticate, checkRole(['superadmi
         
         // Validate year and month
         if (!year || !month || year < 2000 || month < 1 || month > 12) {
+            await client.query('ROLLBACK');
             return res.status(400).json({ 
                 success: false, 
                 message: 'Invalid year or month' 
@@ -129,12 +143,21 @@ router.post('/branch/:branchName/calculate', authenticate, checkRole(['superadmi
 
 
         
-        // Delete existing payment records for this month/year/branch/coach
+        // Paid records are closed: never deleted, never recalculated.
+        // One Calculate at a time, so a double click can't save everything twice.
+        await client.query('SELECT pg_advisory_xact_lock(7001)');
+        const paid = new Set((await client.query(
+            `SELECT coach_id FROM coach_payments WHERE year = $1 AND month = $2 AND branch_name = $3 AND payment_status = 'paid'`,
+            [year, month, branchName]
+        )).rows.map((r) => r.coach_id));
+
+        // Delete the unpaid payment records for this month/year/branch/coach
         const deleteQuery = `
         DELETE FROM coach_payments
         WHERE year = $1
             AND month = $2
             AND branch_name = $3
+            AND payment_status IS DISTINCT FROM 'paid'
             AND ($4::INTEGER IS NULL OR coach_id = $4::INTEGER)
         `;
         await client.query(deleteQuery, [year, month, branchName, coach_id]);
@@ -179,8 +202,19 @@ router.post('/branch/:branchName/calculate', authenticate, checkRole(['superadmi
             ]);
         }
         
+        // PT of the month, including coaches with PT but no class hours
+        const pt = ptByCoach(await ptSales(client, { branchName, year, month }));
+        const records = [...attendanceResult.rows];
+        for (const id of Object.keys(pt).map(Number)) {
+            if (coach_id && Number(coach_id) !== id) continue;
+            if (!records.some((r) => r.coach_id === id)) records.push({ coach_id: id, total_hours: 0 });
+        }
+        let saved = 0;
+
         // For each coach, calculate payment
-        for (const record of attendanceResult.rows) {
+        for (const record of records) {
+            if (paid.has(record.coach_id)) continue;
+            const coachPt = pt[record.coach_id] || { amount: 0, details: [] };
             // Get hourly rate for this coach and branch
             const rateQuery = `
                 SELECT hourly_rate
@@ -194,23 +228,23 @@ router.post('/branch/:branchName/calculate', authenticate, checkRole(['superadmi
                 branchName
             ]);
             
-            if (rateResult.rows.length === 0) {
+            if (rateResult.rows.length === 0 && !coachPt.details.length) {
                 console.warn(`No hourly rate found for coach ${record.coach_id} at branch ${branchName}`);
                 continue;
             }
             
-            const hourlyRate = parseFloat(rateResult.rows[0].hourly_rate);
+            const hourlyRate = rateResult.rows.length ? parseFloat(rateResult.rows[0].hourly_rate) : 0;
             const totalHours = parseFloat(record.total_hours);
-            const totalAmount = hourlyRate * totalHours;
+            const totalAmount = hourlyRate * totalHours + coachPt.amount;
             
             // Insert payment record
             const insertQuery = `
                 INSERT INTO coach_payments (
                     coach_id, branch_name, month, year,
                     total_hours, hourly_rate, total_amount,
-                    payment_status
+                    pt_amount, pt_details, payment_status
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending')
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
             `;
             
             await client.query(insertQuery, [
@@ -220,8 +254,11 @@ router.post('/branch/:branchName/calculate', authenticate, checkRole(['superadmi
                 year,
                 totalHours.toFixed(2),
                 hourlyRate.toFixed(2),
-                totalAmount.toFixed(2)
+                totalAmount.toFixed(2),
+                coachPt.amount.toFixed(2),
+                JSON.stringify(coachPt.details)
             ]);
+            saved += 1;
         }
         
         await client.query('COMMIT');
@@ -229,7 +266,8 @@ router.post('/branch/:branchName/calculate', authenticate, checkRole(['superadmi
         res.status(200).json({ 
             success: true, 
             message: 'Payments calculated successfully',
-            count: attendanceResult.rows.length
+            count: saved,
+            paidKept: paid.size
         });
     } catch (error) {
         await client.query('ROLLBACK');
@@ -300,7 +338,7 @@ router.get('/branch/:branchName/:id', authenticate, checkRole(['superadmin']), a
         // Fetch payment details
         const paymentQuery = `
             SELECT cp.payment_id, cp.coach_id, cp.branch_name, cp.month, cp.year,
-                   cp.total_hours, cp.hourly_rate, cp.total_amount, cp.payment_status,
+                   cp.total_hours, cp.hourly_rate, cp.pt_amount, cp.pt_details, cp.total_amount, cp.payment_status,
                    cp.payment_date, cp.notes,
                    c.first_name, c.last_name
             FROM coach_payments cp
@@ -371,7 +409,7 @@ router.get('/branch/:branchName/report/:year/:month', authenticate, checkRole(['
         // Fetch payment summary for the month
         const reportQuery = `
             SELECT c.first_name, c.last_name,
-                   cp.total_hours, cp.hourly_rate, cp.total_amount, cp.payment_status
+                   cp.total_hours, cp.hourly_rate, cp.pt_amount, cp.total_amount, cp.payment_status
             FROM coach_payments cp
             JOIN coaches c ON cp.coach_id = c.coach_id
             WHERE cp.year = $1

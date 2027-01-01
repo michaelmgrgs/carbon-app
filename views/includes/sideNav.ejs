@@ -86,6 +86,9 @@
                         <li><a href="/coaches/branch/<%= branchName %>?branch=<%= branchName %>" class="nav-link"><i class="fa-solid fa-dumbbell"></i> Coaches</a></li>
                         <li><a href="/coaches/payments" class="nav-link"><i class="fa-solid fa-dollar-sign"></i> Coaches Payments</a></li>
                     <% } %>
+                    <% if (['superadmin', 'admin'].includes(loggedInUser.role)) { %>
+                        <li><a href="/pt-clients/<%= ['CFC', 'Sheraton'].includes(branchName) ? branchName : 'Sheraton' %>" class="nav-link"><i class="fa-solid fa-people-arrows"></i> PT Clients</a></li>
+                    <% } %>
                     <li><a href="/coaches/attendance" class="nav-link"><i class="fa-solid fa-pen"></i> Coaches Attendance</a></li>
                     <li><a href="/coaches/classes" class="nav-link"><i class="fa-solid fa-calendar-days"></i> Coaches Classes</a></li>
                     <li><a href="/attendanceDetails/<%= branchName %>?branch=<%= branchName %>" class="nav-link"><i class="fa-solid fa-marker"></i> Attendance Details</a></li>

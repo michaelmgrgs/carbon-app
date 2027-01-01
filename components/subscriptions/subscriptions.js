@@ -4,6 +4,7 @@ const pool = require('../../db');
 const moment = require('moment');
 const { authenticate, checkRole } = require('../authMiddleware/authMiddleware');
 const rules = require('../../mobile-api/services/packageRules');
+const { activeCoaches, assignCoach } = require('../coaches/ptService');
 
 
 // Common function to fetch packages based on branch
@@ -49,7 +50,7 @@ router.get('/branch/:branchName', authenticate, checkRole(['superadmin', 'admin'
         const endDate = new Date();
         const endDateFormatted = endDate.toLocaleDateString('en-GB');
 
-        res.render(`subscriptions/subscriptionsView`, { branchName, branchPackages, endDate, validityPeriod, endDateFormatted, loggedInUser, categories: rules.CATEGORIES });
+        res.render(`subscriptions/subscriptionsView`, { branchName, branchPackages, endDate, validityPeriod, endDateFormatted, loggedInUser, categories: rules.CATEGORIES, coaches: await activeCoaches() });
     } catch (error) {
         console.error(`Error fetching ${branchName} packages:`, error);
         res.status(500).send('Internal Server Error');
@@ -66,14 +67,14 @@ router.post('/branch/:branchName', authenticate, checkRole(['superadmin', 'admin
         const branchPackages = await getBranchPackages(branchName);
         if (!branchPackages.length) return res.status(404).send(messages.errorMessage || 'No packages found for the branch');
         res.status(status).render('subscriptions/subscriptionsView', {
-            branchName, branchPackages, loggedInUser, categories: rules.CATEGORIES,
+            branchName, branchPackages, loggedInUser, categories: rules.CATEGORIES, coaches: await activeCoaches(),
             successMessage: null, errorMessage: null, ...messages,
         });
     };
 
     const client = await pool.connect();
     try {
-        const { userId, packageId, startDate, paymentMethod, discount, partnerUserId } = req.body;
+        const { userId, packageId, startDate, paymentMethod, discount, partnerUserId, ptCoachId } = req.body;
 
         const start = moment(startDate, 'DD-MM-YYYY', true);
         if (!start.isValid()) throw new rules.PackageError('Choose a start date.');
@@ -88,11 +89,22 @@ router.post('/branch/:branchName', authenticate, checkRole(['superadmin', 'admin
             throw new rules.PackageError(`"${pkg.name}" must start on or before ${last}. Not saved.`);
         }
 
-        await rules.createSubscriptions(client, {
+        const { subscription } = await rules.createSubscriptions(client, {
             pkg, userId, partnerUserId, startDate: start.format('YYYY-MM-DD'), paymentMethod, discount: discount || 0,
         });
+        let note = '';
+        if (pkg.category === 'pt') {
+            // Only the owner and the front desk choose PT coaches, not sales.
+            const canAssign = ['superadmin', 'admin'].includes(loggedInUser.role);
+            const coachId = (canAssign && parseInt(ptCoachId, 10)) || null;
+            const problem = coachId && await assignCoach(client, {
+                subscriptionId: subscription.subscription_id, branchName, coachId, staffId: loggedInUser.id,
+            });
+            if (problem) note = ` The coach was not saved: ${problem}`;
+            else if (!coachId) note = canAssign ? ' No coach yet: choose one in PT Clients.' : ' The front desk will choose the coach.';
+        }
         await client.query('COMMIT');
-        await show(200, { successMessage: 'Package assigned successfully!' });
+        await show(200, { successMessage: `Package assigned successfully!${note}` });
     } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
         if (error instanceof rules.PackageError) return show(error.status, { errorMessage: error.message });

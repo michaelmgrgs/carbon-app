@@ -1,0 +1,78 @@
+<%- include('../includes/header') %>
+    <title>PT Clients</title>
+    <link rel="stylesheet" href="/node_modules/bootstrap/dist/css/bootstrap.min.css">
+</head>
+<body>
+    <div class="main-container">
+        <%- include('../includes/sideNav') %>
+        <div class="content-container">
+            <div class="container mt-4">
+                <h1>PT Clients</h1>
+                <div class="d-flex align-items-center mb-3">
+                    <% if (previous) { %><a class="btn btn-secondary btn-sm" href="/pt-clients/<%= branchName %>?month=<%= previous %>">&larr; Previous</a><% } %>
+                    <h5 class="mb-0 mx-3"><%= monthLabel %> · <%= branchName %></h5>
+                    <a class="btn btn-secondary btn-sm" href="/pt-clients/<%= branchName %>?month=<%= next %>">Next &rarr;</a>
+                </div>
+
+                <% const waiting = clients.filter(c => !c.coach_id).length; %>
+                <% if (waiting) { %>
+                    <div class="alert alert-danger"><%= waiting %> client<%= waiting > 1 ? 's have' : ' has' %> no coach yet. Choose the coach in the last column.</div>
+                <% } %>
+
+                <% if (!clients.length) { %>
+                    <p class="text-center">No Personal Training packages start in this month.</p>
+                <% } else { %>
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr><th>Client</th><th>Package</th><th>Starts</th><th>Ends</th><th>Sessions left</th><th>Paid by</th><th>Coach</th></tr>
+                            </thead>
+                            <tbody>
+                                <% clients.forEach(c => { %>
+                                    <tr class="<%= c.coach_id ? '' : 'table-danger' %>">
+                                        <td><%= c.user_name %> <small>(ID <%= c.user_id %>)</small></td>
+                                        <td><%= c.package_name %></td>
+                                        <td><%= moment(c.start_date).format('D MMM YYYY') %></td>
+                                        <td><%= moment(c.end_date).format('D MMM YYYY') %></td>
+                                        <td><%= c.sessions_left %> of <%= c.session_count %></td>
+                                        <td><%= c.payment_method === 'Paymob' ? 'Online (app)' : c.payment_method %></td>
+                                        <td>
+                                            <select class="form-select form-select-sm pt-coach" data-id="<%= c.subscription_id %>" data-saved="<%= c.coach_id || '' %>" aria-label="Coach for <%= c.user_name %>">
+                                                <option value="">No coach yet</option>
+                                                <% if (c.coach_id && !coaches.some(k => k.coach_id === c.coach_id)) { %>
+                                                    <option value="<%= c.coach_id %>" selected><%= c.coach_name %> (inactive)</option>
+                                                <% } %>
+                                                <% coaches.forEach(k => { %>
+                                                    <option value="<%= k.coach_id %>" <%= k.coach_id === c.coach_id ? 'selected' : '' %>><%= k.first_name %> <%= k.last_name %></option>
+                                                <% }); %>
+                                            </select>
+                                        </td>
+                                    </tr>
+                                <% }); %>
+                            </tbody>
+                        </table>
+                    </div>
+                <% } %>
+            </div>
+        </div>
+    </div>
+    <script src="/node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.querySelectorAll('.pt-coach').forEach(select => {
+            select.addEventListener('change', async () => {
+                select.disabled = true;
+                try {
+                    const r = await fetch(`/pt-clients/<%= branchName %>/${select.dataset.id}`, {
+                        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ coach_id: select.value })
+                    });
+                    const data = r.status === 401 ? { message: 'Please log in again.' } : await r.json();
+                    if (data.success) return location.reload();
+                    alert(data.message);
+                } catch (e) { alert('Not saved. Check the internet and try again.'); }
+                select.value = select.dataset.saved;
+                select.disabled = false;
+            });
+        });
+    </script>
+</body>
+</html>

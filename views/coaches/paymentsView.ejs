@@ -69,6 +69,15 @@
                             </div>
                         </div>
                         
+                        <% if (ptWarnings.noCoach) { %>
+                            <div class="alert alert-danger"><%= ptWarnings.noCoach %> PT client<%= ptWarnings.noCoach > 1 ? 's have' : ' has' %> no coach, so nobody is paid for <%= ptWarnings.noCoach > 1 ? 'them' : 'this one' %>. <a href="/pt-clients/<%= selectedBranch %>?month=<%= selectedYear %>-<%= String(selectedMonth).padStart(2, '0') %>">Choose the coach</a>, then press Calculate Payments.</div>
+                        <% } %>
+                        <% if (ptWarnings.noPercent.length) { %>
+                            <div class="alert alert-danger">No PT % set for: <%= ptWarnings.noPercent.join(', ') %>. Add it on the Coaches page, then press Calculate Payments.</div>
+                        <% } %>
+                        <% if (ptWarnings.changed) { %>
+                            <div class="alert alert-warning">PT clients or percentages changed after these payments were calculated. Press Calculate Payments to update them.</div>
+                        <% } %>
                         <% if (payments.length === 0) { %>
                             <p class="text-center">No payment records found for this period. Click "Calculate Payments" to generate them.</p>
                         <% } else { %>
@@ -80,7 +89,8 @@
                                             <th>Branch</th>
                                             <th>Hours</th>
                                             <th>Rate</th>
-                                            <th>Amount</th>
+                                            <th>PT</th>
+                                            <th>Total</th>
                                             <th>Status</th>
                                             <th>Actions</th>
                                         </tr>
@@ -91,8 +101,9 @@
                                                 <td><%= payment.first_name %> <%= payment.last_name %></td>
                                                 <td><%= payment.branch_name %></td>
                                                 <td><%= parseFloat(payment.total_hours).toFixed(2) %></td>
-                                                <td>$<%= parseFloat(payment.hourly_rate).toFixed(2) %></td>
-                                                <td>$<%= parseFloat(payment.total_amount).toFixed(2) %></td>
+                                                <td>EGP <%= parseFloat(payment.hourly_rate).toFixed(2) %></td>
+                                                <td>EGP <%= parseFloat(payment.pt_amount).toFixed(2) %></td>
+                                                <td>EGP <%= parseFloat(payment.total_amount).toFixed(2) %></td>
                                                 <td>
                                                     <span class="badge 
                                                         <%= payment.payment_status === 'pending' ? 'bg-warning' : 
@@ -130,6 +141,7 @@
                                                 <strong><%= totalHours.toFixed(2) %></strong>
                                             </td>
                                             <td></td>
+                                            <td><strong>EGP <%= payments.reduce((sum, p) => sum + parseFloat(p.pt_amount), 0).toFixed(2) %></strong></td>
                                             <td>
                                                 <% 
                                                     let totalAmount = 0;
@@ -137,7 +149,7 @@
                                                         totalAmount += parseFloat(payment.total_amount);
                                                     });
                                                 %>
-                                                <strong>$<%= totalAmount.toFixed(2) %></strong>
+                                                <strong>EGP <%= totalAmount.toFixed(2) %></strong>
                                             </td>
                                             <td colspan="2"></td>
                                         </tr>
@@ -209,7 +221,7 @@
 
             // Calculate Payments
             document.getElementById('calculatePaymentsBtn').addEventListener('click', function() {
-                if (!confirm('This will recalculate all payments for the selected month and year. Continue?')) return;
+                if (!confirm('This will recalculate the payments for the selected month and year. Payments already marked Paid stay as they are. Continue?')) return;
                 const month = parseInt(document.getElementById('month').value);
                 const year = parseInt(document.getElementById('year').value);
                 const branch = document.getElementById('branch').value;
@@ -222,7 +234,7 @@
                 .then(res => res.json())
                 .then(data => {
                     if (data.success) {
-                        alert(`Payments calculated for ${data.count} coach(es)`);
+                        alert(`Payments calculated for ${data.count} coach(es).` + (data.paidKept ? ` ${data.paidKept} already paid and not changed.` : ''));
                         location.reload();
                     } else alert(data.message);
                 })

@@ -134,6 +134,7 @@ app.use('/coaches', coachesComponent);
 app.use('/coaches/classes', coachClassesComponent);
 app.use('/coaches/attendance', coachAttendanceComponent);
 app.use('/coaches/payments', coachPaymentsComponent);
+app.use('/pt-clients', require('./components/coaches/ptClients'));
 app.use('/classesSchedule/schedule', classesScheduleComponent);
 
 //Mobile App

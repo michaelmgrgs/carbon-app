@@ -35,6 +35,7 @@
                                             <% branches.forEach(branch => { %>
                                                 <th><%= branch.branch_name %> Rate</th>
                                             <% }); %>
+                                            <th>PT %</th>
                                             <th>Status</th>
                                             <th>Actions</th>
                                         </tr>
@@ -52,6 +53,7 @@
                                                         <% } %>
                                                     </td>
                                                 <% }); %>
+                                                <td><%= coach.pt_percent === null ? '-' : coach.pt_percent + '%' %></td>
                                                 <td>
                                                     <span class="badge <%= coach.active ? 'bg-success' : 'bg-danger' %>">
                                                         <%= coach.active ? 'Active' : 'Inactive' %>
@@ -65,6 +67,7 @@
                                                             data-email="<%= coach.email %>"
                                                             data-phone="<%= coach.phone %>"
                                                             data-active="<%= coach.active %>"
+                                                            data-pt-percent="<%= coach.pt_percent === null ? '' : coach.pt_percent %>"
                                                             data-branch-rates="<%= JSON.stringify(coach.branch_rates || {}) %>">
                                                         Edit
                                                     </button>
@@ -115,7 +118,7 @@
                                     </div>
                                 </div>
                                 
-                                <h6 class="mt-4">Hourly Rates by Branch</h6>
+                                <h6 class="mt-4">Hourly Rates by Branch and PT Percentage</h6>
                                 <div class="row mb-3">
                                     <% branches.forEach(branch => { %>
                                         <div class="col-md-4 mb-2">
@@ -126,6 +129,10 @@
                                                 min="0" step="0.01">
                                         </div>
                                     <% }); %>
+                                <div class="col-md-4 mb-2">
+                                    <label for="pt_percent" class="form-label">Personal Training (%)</label>
+                                    <input type="number" class="form-control rate-input" id="pt_percent" name="pt_percent" min="0" max="100" step="0.01">
+                                </div>
                                 </div>
                             </form>
                         </div>
@@ -176,7 +183,7 @@
                                     </label>
                                 </div>
                                 
-                                <h6 class="mt-4">Hourly Rates by Branch</h6>
+                                <h6 class="mt-4">Hourly Rates by Branch and PT Percentage</h6>
                                 <div class="row mb-3">
                                     <% branches.forEach(branch => { %>
                                         <div class="col-md-4 mb-2">
@@ -187,6 +194,10 @@
                                                 min="0" step="0.01">
                                         </div>
                                     <% }); %>
+                                <div class="col-md-4 mb-2">
+                                    <label for="edit_pt_percent" class="form-label">Personal Training (%)</label>
+                                    <input type="number" class="form-control rate-input" id="edit_pt_percent" name="pt_percent" min="0" max="100" step="0.01">
+                                </div>
                                 </div>
                             </form>
                         </div>
@@ -242,7 +253,8 @@
                     last_name: formData.get('last_name'),
                     email: formData.get('email'),
                     phone: formData.get('phone'),
-                    branch_rates: branchRates
+                    pt_percent: formData.get('pt_percent'),
+            branch_rates: branchRates
                 };
                 
                 fetch('/coaches/branch/<%= branchName %>', {
@@ -294,6 +306,7 @@
                     document.getElementById('edit_email').value = email;
                     document.getElementById('edit_phone').value = phone;
                     document.getElementById('edit_active').checked = active;
+            document.getElementById('edit_pt_percent').value = this.getAttribute('data-pt-percent');
                     
                     // Set branch rates
                     <% branches.forEach(branch => { %>
@@ -332,7 +345,8 @@
                     email: formData.get('email'),
                     phone: formData.get('phone'),
                     active: document.getElementById('edit_active').checked,
-                    branch_rates: branchRates
+                    pt_percent: formData.get('pt_percent'),
+            branch_rates: branchRates
                 };
                 
                 fetch(`/coaches/branch/<%= branchName %>/${coachId}`, {

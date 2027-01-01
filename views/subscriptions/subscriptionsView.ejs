@@ -26,7 +26,7 @@
                                     <optgroup label="<%= categories[package.category] ? categories[package.category].section : 'Packages' %>">
                                     <% lastGroup = package.category; %>
                                 <% } %>
-                                <option value="<%= package.package_id %>" data-people="<%= package.people %>" data-last_start="<%= package.last_start || '' %>" data-validity="<%= package.validity_period %>" data-sessions_count="<%= package.session_count %>" data-price="<%= package.price %>">
+                                <option value="<%= package.package_id %>" data-people="<%= package.people %>" data-category="<%= package.category %>" data-last_start="<%= package.last_start || '' %>" data-validity="<%= package.validity_period %>" data-sessions_count="<%= package.session_count %>" data-price="<%= package.price %>">
                                     <%= package.name %> - <%= package.price %> EGP
                                 </option>
                             <% }); if (lastGroup) { %></optgroup><% } %>
@@ -40,6 +40,17 @@
                         <p id="partnerName" style="margin:6px 0 0;"></p>
                     </div>
                     
+                    <!-- Personal Training: the coach is paid a percentage of this sale -->
+                    <% if (['superadmin', 'admin'].includes(loggedInUser.role)) { %>
+                    <div id="ptCoachRow" style="display:none;">
+                        <label for="ptCoachId">PT Coach:</label>
+                        <select id="ptCoachId" name="ptCoachId">
+                            <option value="">Choose later</option>
+                            <% coaches.forEach(c => { %><option value="<%= c.coach_id %>"><%= c.first_name %> <%= c.last_name %></option><% }); %>
+                        </select>
+                    </div>
+                    <% } %>
+
                     <!-- Add a discount field -->
                     <div>
                         <label for="discount">Discount (%):</label>
@@ -84,7 +95,7 @@
                         // Remove the message container after 3 seconds
                         setTimeout(() => {
                             document.getElementById('message-container').style.display = 'none';
-                        }, <%= successMessage ? 2000 : 10000 %>);
+                        }, <%= successMessage && !/coach/i.test(successMessage) ? 2000 : 10000 %>);
                     </script>
                 <% } %>        
             </div>
@@ -108,6 +119,9 @@
                 $('#partnerRow').toggle(people > 1);
                 $('#partnerId').prop('required', people > 1);
                 if (people <= 1) { $('#partnerId').val(''); }
+                const isPt = $('#selectedPackage option:selected').data('category') === 'pt';
+                $('#ptCoachRow').toggle(isPt);
+                if (!isPt) { $('#ptCoachId').val(''); }
                 const id = $('#partnerId').val();
                 const m = allMembers.find(u => String(u.id) === String(id));
                 $('#partnerName').text(!id ? '' : m ? `✓ ${m.first_name} ${m.last_name}` : 'No member with this ID');

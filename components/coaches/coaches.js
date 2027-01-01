@@ -4,6 +4,14 @@ const pool = require('../../db');
 const moment = require('moment');
 const { authenticate, checkRole } = require('../authMiddleware/authMiddleware');
 
+// PT % from the form: null when empty, NaN when it isn't 0 to 100.
+function parsePercent(value) {
+    if (value === undefined || value === null || String(value).trim() === '') return null;
+    const n = Number(value);
+    return n >= 0 && n <= 100 ? n : NaN;
+}
+const BAD_PERCENT = { success: false, message: 'PT % must be between 0 and 100.' };
+
 // Function to get all coaches
 async function getAllCoaches() {
     const coachesQuery = `
@@ -27,6 +35,7 @@ async function getCoachesWithBranchRates() {
             c.email, 
             c.phone, 
             c.active,
+            c.pt_percent::float AS pt_percent,
             COALESCE(
                 jsonb_object_agg(
                     cbr.branch_name, 
@@ -116,11 +125,16 @@ router.post('/branch/:branchName', authenticate, checkRole(['superadmin']), asyn
             phone,
             branch_rates
         } = req.body;
+        const ptPercent = parsePercent(req.body.pt_percent);
+        if (Number.isNaN(ptPercent)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json(BAD_PERCENT);
+        }
         
         // Insert coach basic info
         const insertCoachQuery = `
-            INSERT INTO coaches (first_name, last_name, email, phone, active)
-            VALUES ($1, $2, $3, $4, true)
+            INSERT INTO coaches (first_name, last_name, email, phone, active, pt_percent)
+            VALUES ($1, $2, $3, $4, true, $5)
             RETURNING coach_id
         `;
         
@@ -128,7 +142,8 @@ router.post('/branch/:branchName', authenticate, checkRole(['superadmin']), asyn
             first_name, 
             last_name, 
             email, 
-            phone
+            phone,
+            ptPercent
         ]);
         
         const coachId = coachResult.rows[0].coach_id;
@@ -225,6 +240,11 @@ router.put('/branch/:branchName/:id', authenticate, checkRole(['superadmin']), a
             active,
             branch_rates
         } = req.body;
+        const ptPercent = parsePercent(req.body.pt_percent);
+        if (Number.isNaN(ptPercent)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json(BAD_PERCENT);
+        }
         
         console.log('Received update request for coach ID:', coachId);
         console.log('Branch rates:', branch_rates);
@@ -237,6 +257,7 @@ router.put('/branch/:branchName/:id', authenticate, checkRole(['superadmin']), a
                 email = $3, 
                 phone = $4,
                 active = $5,
+                pt_percent = CASE WHEN $8 THEN $7::numeric ELSE pt_percent END,
                 updated_at = CURRENT_TIMESTAMP
             WHERE coach_id = $6
         `;
@@ -247,7 +268,9 @@ router.put('/branch/:branchName/:id', authenticate, checkRole(['superadmin']), a
             email, 
             phone,
             active === true || active === 'true',
-            coachId
+            coachId,
+            ptPercent,
+            req.body.pt_percent !== undefined // a page opened before this field existed keeps the saved %
         ]);
         
         // Update branch-specific hourly rates
